@@ -84,3 +84,16 @@ describe('reviewSession', () => {
     expect(patternAcross(newer, null)).toBeNull()
   })
 })
+
+it('selects a real quote and suggestion tied to the same question', async () => {
+  const { reviewLead } = await import('./review')
+  const s = session({ turns: [turn(0, 'I joined sessions to orders.')], reflection: {
+    id: 'r', interviewId: 's1', readinessLabel: null, readinessRange: null,
+    evidence: [{ turnId: 't0', quote: 'invented text', observation: '', competency: 'result', level: 'starting', fix: 'Try adding an outcome.' }],
+    focus: '', suggestion: null, model: 'm', source: 'fallback',
+  } })
+  const lead = reviewLead(s)!
+  expect(s.turns[0].answer).toContain(lead.quote)
+  expect(lead.question).toBe(s.turns[0].question)
+  expect(lead.correction).toBeTruthy()
+})

@@ -1,4 +1,5 @@
-import { Suspense, useEffect, useRef, useState } from 'react'
+import RoomPreflight from './features/room/RoomPreflight'
+import { Suspense, useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import PageSkeleton from './ui/PageSkeleton'
 import { api, authApi, ApiError, type Profile, type Reflection } from './lib/api'
 import type { OrbState } from './components/LiveOrb'
@@ -159,12 +160,28 @@ useEffect(() => {
   return () => window.removeEventListener('beforeunload', handler)
 }, [view])
   const [practiceItem, setPracticeItem] = useState<string | null>(null)
+  const [returnReportId, setReturnReportId] = useState<string | null>(null)
   const [answers, setAnswers] = useState<Answer[]>([])
   const [answer, setAnswer] = useState('')
   const [questionIndex, setQuestionIndex] = useState(0)
   const [orbState, setOrbState] = useState<OrbState>('idle')
   const [voiceMode, setVoiceMode] = useState(false)
   const [mobileNav, setMobileNav] = useState(false)
+  const mobileMenu = useRef<HTMLButtonElement>(null)
+  const mobileClose = useRef<HTMLButtonElement>(null)
+  const sidebar = useRef<HTMLElement>(null)
+  const workspaceMain = useRef<HTMLElement>(null)
+  useEffect(() => { if (mobileNav) mobileClose.current?.focus() }, [mobileNav])
+  const closeMobileNav = () => { setMobileNav(false); mobileMenu.current?.focus() }
+  const sidebarKeyDown = (event: KeyboardEvent<HTMLElement>) => {
+    if (!mobileNav) return
+    if (event.key === 'Escape') { event.preventDefault(); closeMobileNav(); return }
+    if (event.key !== 'Tab') return
+    const buttons = [...(sidebar.current?.querySelectorAll<HTMLButtonElement>('button:not(:disabled)') ?? [])].filter(button => button.getClientRects().length > 0)
+    const first = buttons[0], last = buttons[buttons.length - 1]
+    if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last?.focus() }
+    else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first?.focus() }
+  }
   const [navCollapsed, toggleNav] = useNavCollapsed()
   const [voiceSpeed, setVoiceSpeed] = useState('Natural')
   const [language, setLanguage] = useState('English')
@@ -229,7 +246,9 @@ useEffect(() => {
   const go = (next: View, replace = false, jobId: string | null = null) => {
     const isReportToScreen = next === 'report' && screenRef.current
     setView(isReportToScreen ? 'screen' : next)
+    if (next !== 'practice') setReturnReportId(null)
     setScreen(c => (next === 'interview' || next === 'report' ? c : null))
+    if (mobileNav) requestAnimationFrame(() => workspaceMain.current?.focus())
     setMobileNav(false)
     window.scrollTo({ top: 0, behavior: 'smooth' })
     // Sync view to URL
@@ -247,14 +266,22 @@ useEffect(() => {
     else go('workspace')
   }
   const notify = (message: string) => { setToast(message); window.setTimeout(() => setToast(''), 2600) }
-  const startInterview = async (roleName = role, openingQuestion?: string, voiceOn = voiceMode, fromTargetId?: string) => {
+  const [preflight, setPreflight] = useState<{ kind: 'practice'; role: string; question?: string; targetId?: string; direct?: boolean } | { kind: 'screen'; targetId: string } | null>(null)
+  const preflightOpener = useRef<HTMLElement | null>(null)
+  const openPreflight = (value: NonNullable<typeof preflight>) => { preflightOpener.current = document.activeElement as HTMLElement | null; setPreflight(value) }
+  const startInterview = (roleName = role, openingQuestion?: string, _voiceOn = voiceMode, fromTargetId?: string, direct = false) => {
+    if (!roleName) return go('firstInterview')
+    openPreflight({ kind: 'practice', role: roleName, question: openingQuestion, targetId: fromTargetId, direct })
+  }
+  const launchInterview = async (roleName: string, openingQuestion?: string, voiceOn = false, fromTargetId?: string, direct = false) => {
     if (busy) return
     if (!roleName) return go('firstInterview')
     setBusy(true)
     setFlowState('starting')
-    setQuestionIndex(0); setAnswers([]); setAnswer(''); setOrbState('thinking'); setReflection(null); setSessionId(null); setQuestionCap(null); setScreen(null)
+    setQuestionIndex(0); setAnswers([]); setAnswer(''); setOrbState('thinking'); setQuestionCap(null)
     try {
-      const session = await api.createInterview(roleName, undefined, openingQuestion, fromTargetId)
+      const session = await api.createInterview(roleName, undefined, openingQuestion, fromTargetId, !direct)
+      setReflection(null); setScreen(null)
       setSessionId(session.id)
       setQuestionCap(session.questionCap ?? null)
       sessionStorage.setItem(SESSION_STORAGE_KEY, session.id)
@@ -271,6 +298,7 @@ useEffect(() => {
     } catch (err) {
       setFlowState(classifyApiError(err))
       notify('Could not start the interview. The practice server did not accept the request.')
+      preflightOpener.current?.focus()
     } finally {
       setBusy(false)
     }
@@ -381,13 +409,15 @@ useEffect(() => {
     notify('Session ended.')
   }
   /** The server builds the questions from the target and keeps the clock; here we only follow it. */
-  const startScreening = async (targetId: string, voiceOn = voiceMode) => {
+  const startScreening = (targetId: string) => openPreflight({ kind: 'screen', targetId })
+  const launchScreening = async (targetId: string, voiceOn = false) => {
     if (busy) return
     setBusy(true)
     setFlowState('starting')
-    setQuestionIndex(0); setAnswers([]); setAnswer(''); setOrbState('thinking'); setReflection(null); setSessionId(null); setQuestionCap(null); setScreen(null)
+    setQuestionIndex(0); setAnswers([]); setAnswer(''); setOrbState('thinking'); setQuestionCap(null)
     try {
       const session = await createScreen(role || 'Screening call', targetId)
+      setReflection(null); setScreen(null)
       setSessionId(session.id)
       setQuestionCap(session.questionCap ?? null)
       setScreen({ startedAt: session.startedAt ? Date.parse(session.startedAt) : Date.now(), capSeconds: session.timeCapSeconds ?? 480 })
@@ -401,6 +431,7 @@ useEffect(() => {
     } catch (err) {
       setFlowState(classifyApiError(err))
       notify(err instanceof ApiError && err.code === 'target_has_no_skills' ? 'This target has no skills yet, so a screening call cannot be built.' : 'Could not start the call. Try again in a moment.')
+      preflightOpener.current?.focus()
     } finally {
       setBusy(false)
     }
@@ -442,12 +473,15 @@ useEffect(() => {
   const switchToType = () => {
     voice.continueByTyping(); setVoiceMode(false); setOrbState('idle')
   }
-  const switchToSpeak = () => {
+  const switchToSpeak = async () => {
     if (!sessionId) return notify('Start the interview, then speak.')
+    try {
+      const health = await api.health()
+      if (health.voice?.provider !== 'sarvam') return notify('Voice is unavailable right now. You can keep typing.')
+    } catch { return notify('Could not check voice availability. You can keep typing.') }
     setVoiceMode(true)
-    void voice.start(sessionId).then(ok => {
-      if (!ok) { setVoiceMode(false); notify(voice.failureNotice()) }
-    })
+    const ok = await voice.start(sessionId)
+    if (!ok) { setVoiceMode(false); notify(voice.failureNotice()) }
   }
   /** Let an unfinished interview go: close it on the server and forget it here. */
   const letGo = async (id: string) => {
@@ -638,7 +672,7 @@ useEffect(() => {
         onContinueLater={continueLater}
         onEnd={endSession}
         onSwitchToType={switchToType}
-        onSwitchToSpeak={switchToSpeak}
+        onSwitchToSpeak={() => void switchToSpeak()}
         screen={screen ? { remainingSeconds: screenLeft === null ? null : Math.ceil(screenLeft / 1000), totalSeconds: screen.capSeconds, onEnd: () => void finishScreen() } : undefined}
       />
       {toast && <div className="toast" role="status">{toast}</div>}
@@ -653,18 +687,18 @@ useEffect(() => {
     { id: 'stories', label: 'Stories', icon: BookMarked },
   ]
   return <div className={`app workspace-app ${calmMotion ? 'reduce-motion' : ''} ${navCollapsed ? 'shell-collapsed' : ''}`}><div className="ambient ambient--two" />
-    <aside id="app-sidebar" className={`sidebar ${mobileNav ? 'sidebar--open' : ''}`}><div className="sidebar-top"><Brand onClick={() => go('home')} /><button type="button" className="shell-collapse" aria-expanded={!navCollapsed} aria-controls="app-sidebar" aria-label={navCollapsed ? 'Expand sidebar' : 'Collapse sidebar'} onClick={toggleNav}>{navCollapsed ? <PanelLeftOpen size={16} /> : <PanelLeftClose size={16} />}</button><button className="mobile-close" aria-label="Close navigation" onClick={() => setMobileNav(false)}><X /></button></div><nav>{navItems.map(item => <button key={item.id} className={view === item.id || (view === 'report' && item.id === 'reports') || ((view === 'targets' || view === 'rehearsals') && item.id === 'prep') ? 'active' : ''} onClick={() => { if (item.id === 'prep') setTargetId(null); go(item.id) }}><item.icon size={18} /><span className="nav-label">{item.label}</span></button>)}</nav><div className="sidebar-bottom"><button onClick={() => go('settings')} className={view === 'settings' ? 'active' : ''}><Settings size={18} /><span className="nav-label">Settings</span></button><button className="demo-profile" onClick={() => go('profile')}>{session.status === 'signedIn'
+    <aside ref={sidebar} onKeyDown={sidebarKeyDown} id="app-sidebar" className={`sidebar ${mobileNav ? 'sidebar--open' : ''}`}><div className="sidebar-top"><Brand onClick={() => go('home')} /><button type="button" className="shell-collapse" aria-expanded={!navCollapsed} aria-controls="app-sidebar" aria-label={navCollapsed ? 'Expand sidebar' : 'Collapse sidebar'} onClick={toggleNav}>{navCollapsed ? <PanelLeftOpen size={16} /> : <PanelLeftClose size={16} />}</button><button ref={mobileClose} className="mobile-close" aria-label="Close navigation" onClick={closeMobileNav}><X /></button></div><nav>{navItems.map(item => <button key={item.id} className={view === item.id || (view === 'report' && item.id === 'reports') || ((view === 'targets' || view === 'rehearsals') && item.id === 'prep') ? 'active' : ''} onClick={() => { if (item.id === 'prep') setTargetId(null); if (item.id === 'practice') setReturnReportId(null); go(item.id) }}><item.icon size={18} /><span className="nav-label">{item.label}</span></button>)}</nav><div className="sidebar-bottom"><button onClick={() => go('settings')} className={view === 'settings' ? 'active' : ''}><Settings size={18} /><span className="nav-label">Settings</span></button><button className="demo-profile" onClick={() => go('profile')}>{session.status === 'signedIn'
       ? <><span>{(session.user.email ?? '?').charAt(0).toUpperCase()}</span><div className="nav-label"><b>{session.user.email ?? 'Your account'}</b><small>Account</small></div></>
       : <><span>D</span><div className="nav-label"><b>Demo account</b><small>Not saved to an account</small></div></>}</button></div></aside>
-    {mobileNav && <button className="nav-scrim" aria-label="Close navigation" onClick={() => setMobileNav(false)} />}
-    <main className="workspace-main"><header className="workspace-header"><button className="mobile-menu" aria-label="Open navigation" aria-expanded={mobileNav} aria-controls="app-sidebar" onClick={() => setMobileNav(true)}><Menu size={21} /></button><button type="button" className="m-btn m-btn--quiet" onClick={goBack}>Back</button><div className="header-actions">{session.status === 'demo' && <span className="demo-badge"><Circle size={7} fill="currentColor" /> DEMO</span>}<AccountMenu email={session.status === 'signedIn' ? session.user.email : null} onSignOut={() => void signOut()} /></div></header>
+    {mobileNav && <button className="nav-scrim" tabIndex={-1} aria-label="Close navigation" onClick={closeMobileNav} />}
+    <main ref={workspaceMain} tabIndex={-1} className="workspace-main"><header className="workspace-header"><button ref={mobileMenu} className="mobile-menu" aria-label="Open navigation" aria-expanded={mobileNav} aria-controls="app-sidebar" onClick={() => setMobileNav(true)}><Menu size={21} /></button><button type="button" className="m-btn m-btn--quiet" onClick={goBack}>Back</button><div className="header-actions">{session.status === 'demo' && <span className="demo-badge"><Circle size={7} fill="currentColor" /> DEMO</span>}<AccountMenu email={session.status === 'signedIn' ? session.user.email : null} onSignOut={() => void signOut()} /></div></header>
       {view === 'workspace' && profileStatus === 'loading' && <PageSkeleton label="Loading your workspace" />}
       {view === 'workspace' && profileStatus === 'error' && <div className="workspace-error" role="alert"><p>We could not load your profile.</p><button className="m-btn" onClick={() => { setProfileStatus('loading'); loadProfile() }}>Try again</button></div>}
       {view === 'workspace' && (profileStatus === 'ready' || profileStatus === 'none') && (TODAY_V1
-        ? <Overview profile={profile} busy={busy} onStart={(question, speak) => { setVoiceMode(speak); void startInterview(role, question, speak) }} onContinue={resumeInterview} onLetGo={letGo} onScreen={id => void startScreening(id)} onOpenStories={openStories} onReplay={id => { setSessionId(id); go('report') }} onOpenItem={id => { setPracticeItem(id); go('practice') }} />
+        ? <Overview profile={profile} busy={busy} onStart={(question, speak) => { startInterview(role, question, speak) }} onContinue={resumeInterview} onLetGo={letGo} onScreen={id => void startScreening(id)} onOpenStories={openStories} onReplay={id => { setSessionId(id); go('report') }} onOpenItem={id => { setPracticeItem(id); go('practice') }} />
         : <Today
           busy={busy}
-          onStart={(question, speak) => { setVoiceMode(speak); void startInterview(role, question, speak) }}
+          onStart={(question, speak) => { startInterview(role, question, speak) }}
           onContinue={id => resumeInterview(id, role)}
           onLetGo={letGo}
           onScreen={id => void startScreening(id)}
@@ -678,9 +712,9 @@ useEffect(() => {
           onFirstInterview={() => go('firstInterview')}
         />)}
       {view === 'screen' && sessionId && <ScreenDebriefPage interviewId={sessionId} onDone={() => { setScreen(null); go('workspace') }} />}
-      {view === 'practice' && <Practice initialItemId={practiceItem} onInitialConsumed={() => setPracticeItem(null)} />}
+      {view === 'practice' && <Practice initialItemId={practiceItem} onInitialConsumed={() => setPracticeItem(null)} onReturnToSession={returnReportId ? () => { setSessionId(returnReportId); setReturnReportId(null); goBack() } : undefined} />}
       {view === 'profile' && <Account session={session} role={role} onSettings={() => go('settings')} />}
-      {(view === 'reports' || view === 'report') && <Sessions openId={view === 'report' ? sessionId : null} refreshKey={reflection?.interviewId} onPractise={() => void startInterview()} onSaveStory={turn => void saveStoryFromAnswer({ question: turn.question, answer: turn.answer, sourceInterviewId: sessionId, sourceTurnId: turn.id }).then(() => notify('Saved to your stories.')).catch(() => notify('Could not save that story just now.'))} />}
+      {(view === 'reports' || view === 'report') && <Sessions openId={view === 'report' ? sessionId : null} refreshKey={reflection?.interviewId} onPractise={() => void startInterview()} onRetryQuestion={(session, question) => startInterview(session.role, question, false, session.targetId ?? undefined, true)} onOpenDrill={(id, reportId) => { setSessionId(reportId); setReturnReportId(reportId); window.history.pushState({ ...window.history.state, mirrorView: 'report' }, '', '/report'); setPracticeItem(id); go('practice') }} onSaveStory={turn => void saveStoryFromAnswer({ question: turn.question, answer: turn.answer, sourceInterviewId: turn.interviewId, sourceTurnId: turn.id }).then(() => notify('Saved to your stories.')).catch(() => notify('Could not save that story just now.'))} />}
       {(view === 'prep' || view === 'targets' || view === 'rehearsals') && (<>
         {!targetId && <SavedRehearsals
           email={session.status === 'signedIn' ? session.user.email : null}
@@ -689,14 +723,19 @@ useEffect(() => {
         {targetId && targetId !== 'new' && <SavedRehearsals targetId={targetId}
           onStart={initial => { setRehearsalInitial(initial ? { ...initial, targetId } : undefined); navigateSite('/try') }} />}
         <InterviewPrep
-          onStart={(r, q, speak) => { setVoiceMode(speak); void startInterview(r, q, speak) }}
+          onStart={(r, q, speak) => { startInterview(r, q, speak) }}
           jobId={targetId} onOpenJob={openJob}
-          onPractise={(r, o) => { if (o?.speak !== undefined) setVoiceMode(o.speak); void startInterview(r, o?.question, o?.speak ?? voiceMode, o?.targetId) }}
+          onPractise={(r, o) => { startInterview(r, o?.question, o?.speak ?? voiceMode, o?.targetId) }}
           onPractiseProbe={q => void startInterview(role, q)} onScreen={id => void startScreening(id)} onAddStory={theme => addStory(theme)} onOpenPractice={() => { setPracticeItem(null); go('practice') }} onOpenSessions={() => go('reports')}
         />
       </>)}
       {view === 'stories' && <Stories initialQuestion={storyQuestion} initialTheme={storyTheme} onInitialConsumed={() => { setStoryQuestion(null); setStoryTheme(null) }} />}
       {view === 'settings' && <SettingsPage voiceSpeed={voiceSpeed} setVoiceSpeed={setVoiceSpeed} language={language} setLanguage={setLanguage} calmMotion={calmMotion} setCalmMotion={setCalmMotion} notify={notify} onResetDemo={resetDemo} onOpenPrivacy={() => go('privacy')} onDeleted={afterDataDeleted} />}
       {view === 'privacy' && <Privacy onBack={() => go('settings')} onOpenSettings={() => go('settings')} />}
-    </main>{toast && <div className="toast" role="status">{toast}</div>}</div>
+    </main>{preflight && <RoomPreflight screening={preflight.kind === 'screen'} onCancel={() => { setPreflight(null); preflightOpener.current?.focus() }} onChoose={speak => {
+      const pending = preflight
+      setPreflight(null); setVoiceMode(speak)
+      if (pending.kind === 'screen') void launchScreening(pending.targetId, speak)
+      else void launchInterview(pending.role, pending.question, speak, pending.targetId, pending.direct)
+    }} />}{toast && <div className="toast" role="status">{toast}</div>}</div>
 }

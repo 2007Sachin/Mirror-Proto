@@ -310,7 +310,7 @@ describe('prep rehearsal repository', () => {
       if (c.table === 'mirror_prep_rehearsals' && c.op === 'insert') return { error: { code: '23505', message: 'duplicate' } }
       return undefined
     }, { mirror_prep_rehearsals: [row] })
-    await expect(repo.createPrepRehearsal(U, input)).resolves.toEqual({ rehearsal: { ...input, createdAt: row.created_at }, created: false })
+    await expect(repo.createPrepRehearsal(U, input)).resolves.toEqual({ rehearsal: { ...input, targetId: null, createdAt: row.created_at }, created: false })
     expect(rowsOf(calls[0])[0]).toEqual({
       user_id: U, id: input.id, role: input.role, requirement: input.requirement, question: input.question,
       first_answer: input.firstAnswer, second_answer: input.secondAnswer, interview_date: input.interviewDate,
@@ -318,6 +318,7 @@ describe('prep rehearsal repository', () => {
     expect(calls[1].op).toBe('select')
     expect(eqOf(calls[1], 'user_id')).toBe(U)
     expect(eqOf(calls[1], 'id')).toBe(input.id)
+    expect(await repo.listPrepRehearsals(U)).toEqual([{ ...input, targetId: null, createdAt: row.created_at }])
   })
 
   it('keeps account export and deletion working while an additive migration rolls out', async () => {

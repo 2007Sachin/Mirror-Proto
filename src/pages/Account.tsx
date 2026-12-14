@@ -22,7 +22,7 @@ export default function Account({ session, role, onSettings }: {
       <div className="set-body"><section className="m-card" aria-labelledby="acct-h">
         <h2 id="acct-h">This account</h2>
         <p className="m-quiet">{role ? `You are preparing as ${role}.` : 'You have not named a direction yet.'}</p>
-        <p className="m-quiet">Interview answers live under Sessions. Stories live under Stories. Roles live under Targets. Settings is where you export or delete what MIRROR stores.</p>
+        <p className="m-quiet">Interview answers live under Sessions. Stories live under Stories. Roles live under My Interviews. Settings is where you export or delete what MIRROR stores.</p>
         <button type="button" className="m-btn" onClick={onSettings}>Open Settings</button>
       </section></div></div>
     </div>

@@ -114,6 +114,7 @@ function toPrepRehearsal(row: Row<'mirror_prep_rehearsals'>): PrepRehearsal {
     secondAnswer: row.second_answer,
     interviewDate: row.interview_date,
     role: row.role,
+    targetId: row.target_id ?? null,
     createdAt: row.created_at,
   }
 }
@@ -725,6 +726,12 @@ export function createUserRepository(client: Db, userId: string, opts: { screenD
         return { rehearsal: toPrepRehearsal(one(existing, 'read saved prep rehearsal')), created: false }
       }
       return { rehearsal: toPrepRehearsal(one(result, 'save prep rehearsal')), created: true }
+    },
+
+    async linkPrepRehearsal(_workspace, id, targetId) {
+      const result = await client.from(NEW_TABLES.prepRehearsals).update({ target_id: targetId }).eq('user_id', userId).eq('id', id).select().maybeSingle()
+      if (result.error) throw new PersistenceError(`failed to link prep rehearsal: ${result.error.message}`)
+      return result.data ? toPrepRehearsal(result.data) : null
     },
 
     async exportAllData(workspace: string): Promise<RepoExport> {

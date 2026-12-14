@@ -56,7 +56,7 @@ describe('URL routing', () => {
     session.current = signedIn
     window.history.replaceState(null, '', '/targets')
     const { container } = render(<App />)
-    await waitFor(() => expect(active(container)).toBe('Interview Prep'))
+    await waitFor(() => expect(active(container)).toBe('My Interviews'))
     expect(window.location.pathname).toBe('/targets')
   })
 
@@ -64,7 +64,7 @@ describe('URL routing', () => {
     session.current = signedIn
     window.history.replaceState(null, '', '/workspace')
     const { container } = render(<App />)
-    await waitFor(() => expect(active(container)).toBe('Briefing'))
+    await waitFor(() => expect(active(container)).toBe('Today'))
     fireEvent.click(screen.getByRole('button', { name: 'Practice' }))
     await waitFor(() => expect(active(container)).toBe('Practice'))
     expect(window.location.pathname).toBe('/practice')
@@ -74,7 +74,7 @@ describe('URL routing', () => {
     act(() => { window.history.back() })
     await waitFor(() => expect(active(container)).toBe('Practice'))
     act(() => { window.history.back() })
-    await waitFor(() => expect(active(container)).toBe('Briefing'))
+    await waitFor(() => expect(active(container)).toBe('Today'))
     act(() => { window.history.forward() })
     await waitFor(() => expect(active(container)).toBe('Practice'))
   })
@@ -83,18 +83,18 @@ describe('URL routing', () => {
     session.current = signedIn
     window.history.replaceState(null, '', '/workspace')
     const { container } = render(<App />)
-    await waitFor(() => expect(active(container)).toBe('Briefing'))
+    await waitFor(() => expect(active(container)).toBe('Today'))
     fireEvent.click(screen.getByRole('button', { name: 'Practice' }))
     await waitFor(() => expect(active(container)).toBe('Practice'))
     fireEvent.click(screen.getByRole('button', { name: 'Back' }))
-    await waitFor(() => expect(active(container)).toBe('Briefing'))
+    await waitFor(() => expect(active(container)).toBe('Today'))
   })
 
   it('keeps saved answer practice inside Interview Prep, including old links', async () => {
     session.current = signedIn
     window.history.replaceState(null, '', '/rehearsals')
     const { container } = render(<App />)
-    await waitFor(() => expect(active(container)).toBe('Interview Prep'))
+    await waitFor(() => expect(active(container)).toBe('My Interviews'))
     expect(screen.getByRole('heading', { name: 'Improve one answer' })).toBeTruthy()
     expect(screen.getByRole('button', { name: 'Practise one answer' })).toBeTruthy()
     expect(screen.queryByRole('button', { name: 'Interview rehearsal' })).toBeNull()
@@ -125,7 +125,7 @@ describe('URL routing', () => {
     expect(window.location.pathname).toBe('/targets')
     session.current = signedIn
     view.rerender(<App />)
-    await waitFor(() => expect(active(view.container)).toBe('Interview Prep'))
+    await waitFor(() => expect(active(view.container)).toBe('My Interviews'))
     expect(window.location.pathname).toBe('/targets')
   })
 })
@@ -146,22 +146,23 @@ describe('profile states', () => {
     expect(window.location.pathname).toBe('/workspace')
   })
 
-  it('shows onboarding only when the profile is 404', async () => {
+  it('keeps Today available when the profile is 404', async () => {
     session.current = signedIn
     profileReply = async () => json({ error: 'not_found' }, 404)
     window.history.replaceState(null, '', '/workspace')
     render(<App />)
-    await waitFor(() => expect(window.location.pathname).toBe('/firstInterview'))
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Today' })).toBeTruthy())
+    expect(window.location.pathname).toBe('/workspace')
   })
 
   it.each(['finish saved', 'finish unsaved'])('after onboarding (%s) the Briefing shows with no stuck skeleton', async label => {
     session.current = signedIn
     profileReply = async () => json({ error: 'not_found' }, 404)
-    window.history.replaceState(null, '', '/workspace')
+    window.history.replaceState(null, '', '/firstInterview')
     const { container } = render(<App />)
     fireEvent.click(await screen.findByRole('button', { name: label }))
     await waitFor(() => expect(window.location.pathname).toBe('/workspace'))
-    await waitFor(() => expect(active(container)).toBe('Briefing'))
+    await waitFor(() => expect(active(container)).toBe('Today'))
     expect(screen.queryByRole('status', { name: 'Loading your workspace' })).toBeNull()
     await waitFor(() => expect(container.querySelector('.workspace-main h1')).not.toBeNull())
   })

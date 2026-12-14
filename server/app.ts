@@ -259,6 +259,7 @@ export function buildApp(deps: AppDeps): Hono {
   api.use('/practice/*', limit(64 * 1024))
   api.use('/replay/*', limit(64 * 1024))
   api.use('/prep-rehearsals', limit(64 * 1024))
+  api.use('/prep-rehearsals/*', limit(64 * 1024))
   api.use('/stories', limit(64 * 1024))
   api.use('/stories/*', limit(64 * 1024))
   api.use('/resume/*', limit(64 * 1024))

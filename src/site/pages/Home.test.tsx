@@ -29,6 +29,8 @@ describe('Home', () => {
     expect(screen.getByRole('heading', { name: 'What you said' })).toBeTruthy()
     expect(screen.getByRole('heading', { name: 'Try this next' })).toBeTruthy()
     expect(screen.getByRole('link', { name: 'See the interview room' }).getAttribute('href')).toBe('#interview-room')
+    expect(screen.getByLabelText('Typed rehearsal preview').textContent).toContain('First answer')
+    expect(screen.getByLabelText('Mock interview room preview')).toBeTruthy()
     expect(screen.getByText('SQL and Python')).toBeTruthy()
     expect(screen.getByText('Story bank')).toBeTruthy()
     expect(screen.queryByText(/kind words|warm introduction|request access/i)).toBeNull()

@@ -135,3 +135,10 @@ describe('analyseAnswer: shape', () => {
     expect(JSON.stringify(analyseAnswer(text))).toBe(first)
   })
 })
+
+it('recognises a concrete SQL action without adding facts', () => {
+  const answer = 'I joined sessions to orders.'
+  const result = analyseAnswer(answer)
+  expect(result.star.action).toBe(true)
+  expect(result.sentences[0].text).toBe(answer)
+})

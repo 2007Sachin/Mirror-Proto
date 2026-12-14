@@ -114,3 +114,10 @@ describe('house rules on every string', () => {
     }
   })
 })
+
+it('returns a saved rehearsal before generic first interview and links to My Interviews', () => {
+  const rehearsal = { id: 'r1', role: 'Analyst', interviewDate: null, requirement: 'Use SQL to investigate sales', question: 'How did you check?', firstAnswer: 'I joined sessions to orders.', secondAnswer: 'I joined sessions to orders.', createdAt: '2026-11-09T00:00:00Z', targetId: null }
+  const model = buildToday({ ...empty, rehearsal }, now)
+  expect(model.hero).toMatchObject({ kind: 'rehearsal', title: 'Continue preparing for Analyst', primary: { action: { type: 'openTarget', targetId: null } } })
+  expect(model.isNewUser).toBe(false)
+})

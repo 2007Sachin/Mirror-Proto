@@ -8,11 +8,11 @@ const draftSchema = z.object({
   firstAnswer: z.string().min(1).max(3000),
   secondAnswer: z.string().min(1).max(3000),
   role: z.string().min(1).max(120),
-  interviewDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  interviewDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable(),
 })
 
 export type RehearsalDraft = z.infer<typeof draftSchema>
-export type SavedRehearsal = RehearsalDraft & { createdAt: string }
+export type SavedRehearsal = RehearsalDraft & { createdAt: string; targetId: string | null }
 
 export class RehearsalDraftError extends Error {}
 
@@ -52,6 +52,9 @@ export function discardPendingRehearsal(id: string) {
 export const rehearsalApi = {
   async list() {
     return (await request<{ rehearsals: SavedRehearsal[] }>('/prep-rehearsals')).rehearsals
+  },
+  async link(id: string, targetId: string | null) {
+    return (await request<{ rehearsal: SavedRehearsal }>(`/prep-rehearsals/${id}/target`, { method: 'PATCH', body: JSON.stringify({ targetId }) })).rehearsal
   },
   async save(draft: RehearsalDraft) {
     return (await request<{ rehearsal: SavedRehearsal }>('/prep-rehearsals', {

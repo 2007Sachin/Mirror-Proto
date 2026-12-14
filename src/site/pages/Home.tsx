@@ -37,13 +37,22 @@ export default function Home({ onSave }: { onSave?: (draft: RehearsalDraft) => P
               <a href="#interview-room">See the interview room</a>
             </div>
           </div>
-          <div id="interview-room"><RoomScene /></div>
+          <div className="ms-app" style={{ padding: '2rem' }} aria-label="Typed rehearsal preview">
+            <p><strong>Job requirement:</strong> Explain how you use SQL to investigate conversion.</p>
+            <p><strong>Question:</strong> How did you design and check your query?</p>
+            <p><strong>First answer → one suggestion → second take</strong></p>
+            <p>Compare your own words and see what changed.</p>
+          </div>
         </Container>
       </section>
 
       <div id="try-question">
         <Rehearsal embedded onSave={onSave ?? (async () => { navigateSite('/try') })} />
       </div>
+
+      <section className="ms-public-section" id="interview-room" aria-label="Mock interview room preview">
+        <Container><h2 className="ms-h2-sm">Mock interview room preview</h2><p>A separate sample of a longer interview.</p><RoomScene /></Container>
+      </section>
 
       <section className="ms-public-section ms-roadmap" aria-labelledby="roadmap-heading">
         <Container>

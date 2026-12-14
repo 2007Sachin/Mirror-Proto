@@ -16,12 +16,13 @@ export type Database = {
           question: string
           first_answer: string
           second_answer: string
-          interview_date: string
+          interview_date: string | null
           role: string
+          target_id: string | null
           created_at: string
         }
-        Insert: Omit<Database['public']['Tables']['mirror_prep_rehearsals']['Row'], 'created_at'> & { created_at?: string }
-        Update: never
+        Insert: Omit<Database['public']['Tables']['mirror_prep_rehearsals']['Row'], 'created_at' | 'target_id'> & { created_at?: string; target_id?: string | null }
+        Update: { target_id?: string | null }
         Relationships: []
       }
       mirror_answer_attempts: {

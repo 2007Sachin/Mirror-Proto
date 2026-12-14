@@ -17,7 +17,7 @@ export interface Analysis {
 export const countWords = (t: string) => (t.trim() ? t.trim().split(/\s+/).length : 0)
 
 // ponytail: plain keyword heuristics (moved from Interview.tsx); swap for a smarter read if it ever needs to be.
-export const DID = /\bI\s+(?:\w+\s+)?(built|led|wrote|decided|fixed|designed|launched|created|owned|ran|shipped|proposed|organi[sz]ed|worked|made|chose|developed|started|set up)\b/i
+export const DID = /\bI\s+(?:\w+\s+)?(built|led|wrote|decided|fixed|designed|launched|created|owned|ran|shipped|proposed|organi[sz]ed|worked|made|chose|developed|started|set up|joined|queried|checked|compared|measured|analysed|analyzed|presented|identified|recommended|calculated|investigated)\b/i
 export const CHANGED = /(result|reduced|increased|saved|improved|grew|faster|fewer|\d)/i
 
 const CONTEXT = /\b(when|at|last (?:year|month|quarter)|we had|our|the team|while|during)\b/i

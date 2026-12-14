@@ -167,7 +167,7 @@ function Free({ mod, mods, solved, loaded, conceptItems, ended, onAgain, open, s
   const { groups, stories } = freeSections(mods, levels.map(l => l.id))
   const modRow = (x: Mod) => {
     const { done, total } = moduleProgress(x, solved)
-    return <Row key={x.id} title={x.title} done={done} total={total} loaded={loaded} meta={`${x.minutes} min · ${loaded ? `${done} solved` : `${total} problems`}`} onClick={() => open(x.id)} />
+    return <Row key={x.id} title={x.title} done={done} total={total} loaded={loaded} meta={`Full module: ${x.minutes} min · ${loaded ? `${done} solved` : `${total} problems`}`} onClick={() => open(x.id)} />
   }
   return (
     <div className="sp-free">
@@ -234,12 +234,12 @@ function ModuleView({ m, solved, loaded, startRun }: { m: Mod; solved: Set<strin
           <h2>Problems</h2>
           {!items.length ? <p className="pr-note">No problems here yet.</p> : (
             <ol className="sp-probs">
-              {items.map(id => <ProblemRow key={id} id={id} solved={solved.has(id)} loaded={loaded} start={() => startRun([id, ...items.filter(x => x !== id && !solved.has(x))], { modId: m.id })} />)}
+              {items.map(id => <ProblemRow key={id} id={id} solved={solved.has(id)} loaded={loaded} start={() => startRun([id], { modId: m.id })} />)}
             </ol>
           )}
           {items.length > 0 && (
-            <button type="button" className="ml-btn sp-go" onClick={() => startRun(todo.length ? todo : items, { modId: m.id })}>
-              {todo.length === 0 ? 'Practise again' : done === 0 ? 'Start the first one' : 'Continue'}
+            <button type="button" className="ml-btn sp-go" onClick={() => startRun((todo.length ? todo : items).slice(0, 3), { modId: m.id })}>
+              {todo.length === 0 ? 'Practise three again' : done === 0 ? 'Start a short set' : 'Continue with a short set'}
             </button>
           )}
           {loaded && items.length > 0 && <p className="sp-meta">{done} solved</p>}

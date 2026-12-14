@@ -18,13 +18,13 @@ export const HERO = {
   eyebrow: 'Interview practice for data and analytics roles',
   /** Two sentences, set as two lines: the loop, then the feeling. */
   title: ['Practise for the job you actually want.', 'Nobody is keeping score.'],
-  sub: 'Paste the job description. MIRROR shows which skills your résumé backs and which it does not, asks you about the gaps by voice or in text, and lets you say every answer again.',
-  primary: 'Try a sample question',
-  secondary: 'Request access',
+  sub: 'Paste one job requirement or use a sample. Type an answer, review one suggestion, and try it again to see what changed.',
+  primary: 'Practise one answer',
+  secondary: 'See a sample',
 } as const
 
 /** Plain facts under the hero. No numbers, no logos. */
-export const TRUST = ['Not scored', 'No audio kept by MIRROR', 'Built from your job', 'Speak or type'] as const
+export const TRUST = ['Not scored', 'One requirement', 'Two typed takes'] as const
 
 /** The real app screens (public/landing/*.webp, captured from the running app with synthetic sample data). */
 export const SCREENS = {

@@ -38,6 +38,13 @@ describe('saved prep rehearsals', () => {
     expect(await j(await app.request('/prep-rehearsals', { headers: as('ann') }))).toEqual({ rehearsals: [] })
   })
 
+  it('accepts an unknown interview date', async () => {
+    const { app } = makeApp()
+    const response = await post(app, { ...input, interviewDate: null })
+    expect(response.status).toBe(201)
+    expect((await j(response)).rehearsal.interviewDate).toBeNull()
+  })
+
   it('preserves both takes across retries, rejects changed content, and isolates owners', async () => {
     const { app } = makeApp()
     const replies = await Promise.all([post(app, input), post(app, { ...input, id: input.id.toUpperCase(), role: ' Data analyst ' })])
@@ -51,6 +58,20 @@ describe('saved prep rehearsals', () => {
     const ownCopy = { ...input, role: 'Bob’s role' }
     expect((await post(app, ownCopy, 'bob')).status).toBe(201)
     expect(await j(await app.request('/prep-rehearsals', { headers: as('bob') }))).toMatchObject({ rehearsals: [ownCopy] })
+  })
+
+  it('links only owned rehearsals to owned targets and clears the link when a target is deleted', async () => {
+    const { app, repo } = makeApp()
+    const mine = await repo.createTarget('ann', { company: 'Acme', role: 'Analyst', jd: 'Synthetic job description for SQL analysis', interviewDate: null })
+    const other = await repo.createTarget('bob', { company: 'Other', role: 'Analyst', jd: 'Synthetic job description for SQL analysis', interviewDate: null })
+    await post(app, input)
+    const link = (user: string, targetId: string | null) => app.request(`/api/prep-rehearsals/${input.id}/target`, { method: 'PATCH', headers: { ...as(user), 'Content-Type': 'application/json' }, body: JSON.stringify({ targetId }) })
+    expect((await link('ann', other.id)).status).toBe(404)
+    expect((await link('bob', mine.id)).status).toBe(404)
+    expect((await link('ann', mine.id)).status).toBe(200)
+    expect((await j(await app.request('/api/prep-rehearsals', { headers: as('ann') }))).rehearsals[0].targetId).toBe(mine.id)
+    await repo.deleteTarget('ann', mine.id)
+    expect((await j(await app.request('/api/prep-rehearsals', { headers: as('ann') }))).rehearsals[0].targetId).toBeNull()
   })
 
   it('includes saved rehearsals in the account export and clears them on deletion', async () => {

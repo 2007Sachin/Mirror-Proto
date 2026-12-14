@@ -4,7 +4,7 @@ export const HOME = {
   steps: [
     { title: 'Bring one job requirement', detail: 'Paste a line from the job description to get a question for that role.' },
     { title: 'Answer and try again', detail: 'Type an answer, get one specific suggestion, then give it a second take.' },
-    { title: 'Prepare for interview day', detail: 'Save both takes to your interview date and come back to practise another requirement.' },
+    { title: 'Prepare for interview day', detail: 'Save both takes with the role and an optional date, then return to practise.' },
   ],
   feedback: 'Review how clearly you structured your answer, what details you gave, what you did, and what changed as a result.',
   tools: [

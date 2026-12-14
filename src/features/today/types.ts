@@ -4,6 +4,7 @@ import type { CoachNote, InterviewSession, InterviewSummary, Profile, Skill, Tar
 import type { AnswerAttemptRow, StoryRow } from '../../lib/data'
 import type { MatchResult } from '../../lib/matchApi'
 import type { TrackLike } from '../../practice/stats'
+import type { SavedRehearsal } from '../rehearsal/rehearsalData'
 import type { PracticeSummary } from '../../practice/types'
 
 /** One saved target with what Today needs from it. `skills` and `match` are only fetched for the nearest target plus at most three others. */
@@ -15,6 +16,7 @@ export interface TodayTarget {
 
 export interface TodayInput {
   /** null: not loaded yet, or no profile (the coach note then 404s). */
+  rehearsal?: SavedRehearsal | null
   profile: Profile | null
   coachNote: CoachNote | null
   /** Recent interviews, newest first. An `in_progress` one wins the hero. */
@@ -46,7 +48,7 @@ export type TodayAction =
 
 export interface TodayLink { label: string; action: TodayAction }
 
-export type HeroKind = 'resume' | 'warmup' | 'screening' | 'spoken' | 'replay' | 'sql' | 'first'
+export type HeroKind = 'rehearsal' | 'resume' | 'warmup' | 'screening' | 'spoken' | 'replay' | 'sql' | 'first'
 
 export interface Hero {
   kind: HeroKind

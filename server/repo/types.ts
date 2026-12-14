@@ -279,11 +279,12 @@ export interface PrepRehearsalInput {
   question: string
   firstAnswer: string
   secondAnswer: string
-  interviewDate: string
+  interviewDate: string | null
   role: string
 }
 
 export interface PrepRehearsal extends PrepRehearsalInput {
+  targetId: string | null
   createdAt: string
 }
 
@@ -358,6 +359,7 @@ export interface Repository {
   deleteAllNewData(workspace: string): Promise<void>
   listPrepRehearsals(workspace: string): Promise<PrepRehearsal[]>
   createPrepRehearsal(workspace: string, input: PrepRehearsalInput): Promise<{ rehearsal: PrepRehearsal; created: boolean }>
+  linkPrepRehearsal(workspace: string, id: string, targetId: string | null): Promise<PrepRehearsal | null>
   /** Every row of this workspace, for the user's data export. */
   exportAllData(workspace: string): Promise<RepoExport>
   /** Removes everything of this workspace except the workspace row itself. */

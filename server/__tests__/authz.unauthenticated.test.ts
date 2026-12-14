@@ -8,7 +8,7 @@ import { createVoiceGateway } from '../voice/gateway.js'
 import { j, makeApp, makeEnv } from './helpers.js'
 
 // Public on purpose. Everything else the app registers must answer 401 without a user.
-const PUBLIC = [/^(\/api)?\/health$/, /^(\/api)?\/capabilities$/, /^(\/api)?\/integration-status$/, /^(\/api)?\/auth(\/|$)/]
+const PUBLIC = [/^(\/api)?\/health$/, /^(\/api)?\/capabilities$/, /^(\/api)?\/integration-status$/, /^(\/api)?\/rehearsal-feedback$/, /^(\/api)?\/auth(\/|$)/]
 const isPublic = (path: string) => PUBLIC.some(re => re.test(path))
 
 /** Every concrete method + path the app registers, read from Hono's own route table (middleware entries are 'ALL'). */

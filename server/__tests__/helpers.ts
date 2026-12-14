@@ -17,7 +17,6 @@ export function makeEnv(overrides: Partial<Env> = {}): Env {
     demoMode: false,
     trustProxy: false,
     voiceLocalOnly: false,
-    authGoogle: false,
     nimBaseUrl: 'https://integrate.api.nvidia.com/v1',
     nimApiKey: null,
     nimModel: 'nvidia/nemotron-3.5-bolt-e4b',

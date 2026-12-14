@@ -8,6 +8,22 @@ export type Json = string | number | boolean | null | { [key: string]: Json | un
 export type Database = {
   public: {
     Tables: {
+      mirror_prep_rehearsals: {
+        Row: {
+          id: string
+          user_id: string
+          requirement: string
+          question: string
+          first_answer: string
+          second_answer: string
+          interview_date: string
+          role: string
+          created_at: string
+        }
+        Insert: Omit<Database['public']['Tables']['mirror_prep_rehearsals']['Row'], 'created_at'> & { created_at?: string }
+        Update: never
+        Relationships: []
+      }
       mirror_answer_attempts: {
         Row: {
           id: string

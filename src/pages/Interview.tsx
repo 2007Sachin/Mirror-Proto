@@ -1,15 +1,16 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import '../landing.css'
 import './interview.css'
-import { LiveOrb, type OrbState } from '../components/LiveOrb'
+import type { OrbState } from '../components/LiveOrb'
+import { RoomMessage, RoomOrb } from '../components/InterviewRoom'
 import { CHANGED, DID, countWords } from '../lib/analyse'
 import ReplayPanel from '../features/replay/ReplayPanel'
 import type { VoiceSessionApi } from '../voice/useVoiceSession'
 import { screenLine, screenMilestone } from '../features/screen/countdown'
 import { splitLead } from '../lib/lead'
-import { ArrowRight, Captions, CircleHelp, Mic, MicOff, MessageSquare, Pause, Play, Repeat, RotateCcw, Square, Volume2, VolumeX, X } from 'lucide-react'
+import { Bookmark, Captions, CircleHelp, Mic, MicOff, MessageSquare, Pause, PhoneOff, Play, RefreshCw, RotateCcw, SendHorizontal, Volume2, VolumeX, X } from 'lucide-react'
 
-const MIN = 20 // characters; matches the interview's own minimum
+const MIN = 1
 const draftKey = (sessionId: string | null, index: number) => `mirror.draft.${sessionId ?? 'none'}:${index}`
 
 const readDraft = (key: string): string => {
@@ -29,14 +30,14 @@ const clock = (s: number) => `${String(Math.floor(s / 60)).padStart(2, '0')}:${S
 const coverage = (t: string) => ({ happened: countWords(t) > 30, did: DID.test(t), changed: CHANGED.test(t) })
 
 /** Reveals `text` word by word while `active` (about 3.2 words a second, at most 12 seconds). Returns how many words to show and a replay trigger. */
-function useReveal(text: string, active: boolean) {
+function useReveal(text: string, active: boolean, calmMotion: boolean) {
   const total = countWords(text)
   const [run, setRun] = useState(0)
   const [forced, setForced] = useState(false)
   const key = `${text}|${run}`
   const [st, setSt] = useState({ key, n: 0 })
   if (st.key !== key) setSt({ key, n: 0 })
-  const live = (active || forced) && !matches(REDUCED)
+  const live = (active || forced) && !calmMotion && !matches(REDUCED)
   useEffect(() => {
     if (!live || total === 0) return
     const id = window.setInterval(() => {
@@ -70,6 +71,7 @@ export type InterviewProps = {
   onStartNew?: () => void
   /** The interview was started in typing mode, so the answer box is what the person needs first. */
   startsTyping?: boolean
+  calmMotion?: boolean
   /** The next question is still being made. */
   waiting: boolean
   busy: boolean
@@ -204,7 +206,7 @@ export default function Interview(p: InterviewProps) {
   const level = paused || muted ? 0 : Math.min(1, p.orb === 'speaking' ? voice.outputLevel : speaking ? voice.inputLevel : 0)
   const hint = p.orb === 'speaking' ? 'Listen first, then answer in your own words.' : speaking ? 'Say what happened, what you did, what changed.' : 'Write what happened, what you did, what changed.'
 
-  const { shown, replay } = useReveal(p.question, p.orb === 'speaking')
+  const { shown, replay } = useReveal(p.question, p.orb === 'speaking', Boolean(p.calmMotion))
   // The greeting or bridge is read in full, but shown small; the heading is only the question.
   const [lead, ask] = splitLead(p.question)
   const leadWords = lead.split(/\s+/).filter(Boolean)
@@ -314,7 +316,7 @@ export default function Interview(p: InterviewProps) {
   // One Send button, shown in the call bar and, on phones, inside the open sheet (the sheet hides the bar).
   const sendButton = (
     <button type="button" className="ml-btn" onClick={send} disabled={!sendOk} aria-describedby={speaking ? undefined : 'iv-need'}>
-      {p.busy ? 'Saving…' : p.isLast && !sc ? 'Finish' : 'Send answer'}{!p.busy && <ArrowRight size={16} aria-hidden="true" />}
+      {p.busy ? 'Saving…' : p.isLast && !sc ? 'Finish' : 'Send answer'}{!p.busy && <SendHorizontal size={16} aria-hidden="true" />}
     </button>
   )
   const sheetOpen = panel && !desktop
@@ -323,7 +325,7 @@ export default function Interview(p: InterviewProps) {
   const tabPanelHidden = (t: 'chat' | 'tips' | 'replay') => tab !== t
 
   return (
-    <div className={`mirror-landing iv ${panel ? 'has-panel' : ''} ${sheetOpen ? 'has-sheet' : ''}`}>
+    <div className={`mirror-landing iv ${panel ? 'has-panel' : ''} ${sheetOpen ? 'has-sheet' : ''} ${p.calmMotion ? 'reduce-motion' : ''}`}>
       <div className={`iv-stage${paused ? ' is-paused' : ''}`} style={{ ['--level' as string]: level }}>
         <header className="iv-top">
           <div className="iv-top-l">
@@ -379,18 +381,14 @@ export default function Interview(p: InterviewProps) {
               <div className="iv-row">
                 <button ref={resumeBtn} type="button" className="ml-btn" onClick={resume}><Play size={16} aria-hidden="true" />Resume</button>
                 <button type="button" className="ml-btn ml-btn--quiet ml-btn--sm" onClick={p.onContinueLater}>Continue later</button>
-                <button type="button" className="ml-btn ml-btn--quiet ml-btn--sm" onClick={openConfirm}><Square size={14} aria-hidden="true" />End session</button>
+                <button type="button" className="ml-btn ml-btn--quiet ml-btn--sm iv-end" onClick={openConfirm}><PhoneOff size={16} aria-hidden="true" />End session</button>
               </div>
             </div>
           </section>
         )}
 
-        <main className="iv-center">
-          <div className="iv-orbbox" data-state={orbShown}>
-            <div className="iv-ring" aria-hidden="true" />
-            <div className="iv-ripples" aria-hidden="true"><i /><i /><i /></div>
-            <div className="ml-orb iv-orb" data-state={orbShown}><LiveOrb state={orbShown} inputLevel={voice.active ? voice.inputLevel : undefined} outputLevel={voice.active ? voice.outputLevel : undefined} /></div>
-          </div>
+        <main className="iv-center room-stage">
+          <RoomOrb state={orbShown} inputLevel={voice.active ? voice.inputLevel : undefined} outputLevel={voice.active ? voice.outputLevel : undefined} />
           <div className="iv-wave" data-state={muted ? 'idle' : orbShown} aria-hidden="true"><i /><i /><i /><i /><i /><i /><i /></div>
           <p className="iv-chip" data-state={thinking ? 'thinking' : muted ? 'muted' : p.orb}><i aria-hidden="true" />{chip}</p>
 
@@ -422,48 +420,42 @@ export default function Interview(p: InterviewProps) {
         <div className="iv-bar" role="toolbar" aria-label="Call controls">
           <div className="iv-bar-g">
             <div className="iv-cbw">
-              <button type="button" className={`iv-cb iv-cb--mic ${muted ? 'is-off' : ''}`} style={{ ['--lvl' as string]: muted ? 0 : level }} onClick={micPress} aria-pressed={mic ? muted : undefined} aria-label={mic ? (muted ? 'Unmute microphone' : 'Mute microphone') : 'Speak'} title={mic ? 'Mute (M)' : 'Speak (M)'}>
-                {muted || !mic ? <MicOff size={22} aria-hidden="true" /> : <Mic size={22} aria-hidden="true" />}
+              <button type="button" className={`iv-cb iv-cb--mic ${muted ? 'is-off' : ''}`} data-live={mic && !muted} style={{ ['--lvl' as string]: muted ? 0 : level }} onClick={micPress} aria-pressed={mic ? muted : undefined} aria-label={mic ? (muted ? 'Unmute microphone' : 'Mute microphone') : 'Speak'} title={mic ? 'Mute (M)' : 'Speak (M)'}>
+                {muted ? <MicOff size={19} aria-hidden="true" /> : <Mic size={19} aria-hidden="true" />}
+                <span>{mic ? (muted ? 'Unmute' : 'Mute') : 'Speak'}</span>
               </button>
-              <span>{mic ? (muted ? 'Unmute' : 'Mute') : 'Speak'}</span>
             </div>
             {!sc && (
               <div className="iv-cbw">
-                <button type="button" className="iv-cb" onClick={() => setCaptions(c => !c)} aria-pressed={captions} aria-label="Captions" title="Captions (C)"><Captions size={22} aria-hidden="true" /></button>
-                <span>Captions</span>
+                <button type="button" className="iv-cb" onClick={() => setCaptions(c => !c)} aria-pressed={captions} aria-label="Captions" title="Captions (C)"><Captions size={19} aria-hidden="true" /><span>Captions</span></button>
               </div>
             )}
             <div className="iv-cbw">
-              <button type="button" className="iv-cb" onClick={() => openPanel(!panel)} aria-pressed={panel} aria-label={sc ? 'Chat' : 'Chat and tips'} title="Chat panel (P)"><MessageSquare size={22} aria-hidden="true" /></button>
-              <span>Chat</span>
+              <button type="button" className="iv-cb" onClick={() => openPanel(!panel)} aria-pressed={panel} aria-label={sc ? 'Chat' : 'Chat and tips'} title="Chat panel (P)"><MessageSquare size={19} aria-hidden="true" /><span>Chat</span></button>
             </div>
             <div className="iv-cbw">
-              <button type="button" className="iv-cb" onClick={replay} aria-label="Show the question again" title="Show the question again (R)"><Repeat size={22} aria-hidden="true" /></button>
-              <span>Repeat</span>
+              <button type="button" className="iv-cb" onClick={replay} aria-label="Show the question again" title="Show the question again (R)"><RotateCcw size={19} aria-hidden="true" /><span>Repeat</span></button>
             </div>
             {!sc && (
               <div className="iv-cbw">
-                <button type="button" className="iv-cb" onClick={togglePause} aria-label="Pause" title="Pause (K)"><Pause size={22} aria-hidden="true" /></button>
-                <span>Pause</span>
+                <button type="button" className="iv-cb" onClick={togglePause} aria-label="Pause" title="Pause (K)"><Pause size={19} aria-hidden="true" /><span>Pause</span></button>
               </div>
             )}
             {p.orb === 'speaking' && voice.active && (
               <div className="iv-cbw">
-                <button type="button" className="iv-cb" onClick={() => voice.interrupt()} aria-label="Stop speaking"><VolumeX size={22} aria-hidden="true" /></button>
-                <span>Stop</span>
+                <button type="button" className="iv-cb" onClick={() => voice.interrupt()} aria-label="Stop speaking"><VolumeX size={19} aria-hidden="true" /><span>Stop</span></button>
               </div>
             )}
             {voice.error?.recoverable && (
               <div className="iv-cbw">
-                <button type="button" className="iv-cb" onClick={() => voice.retry()} aria-label="Reconnect"><RotateCcw size={22} aria-hidden="true" /></button>
-                <span>Reconnect</span>
+                <button type="button" className="iv-cb" onClick={() => voice.retry()} aria-label="Reconnect"><RefreshCw size={19} aria-hidden="true" /><span>Reconnect</span></button>
               </div>
             )}
           </div>
           <div className="iv-bar-g iv-bar-g--end">
             {sendButton}
-            {!sc && <button type="button" className="ml-btn ml-btn--quiet ml-btn--sm" onClick={p.onContinueLater}>Continue later <ArrowRight size={16} aria-hidden="true" /></button>}
-            <button ref={endBtn} type="button" className="ml-btn ml-btn--quiet ml-btn--sm" onClick={openConfirm} aria-expanded={confirming}><Square size={14} aria-hidden="true" />{sc ? 'End the call' : 'End session'}</button>
+            {!sc && <button type="button" className="ml-btn ml-btn--quiet ml-btn--sm" onClick={p.onContinueLater}><Bookmark size={16} aria-hidden="true" />Continue later</button>}
+            <button ref={endBtn} type="button" className="ml-btn ml-btn--quiet ml-btn--sm iv-end" onClick={openConfirm} aria-expanded={confirming}><PhoneOff size={16} aria-hidden="true" />{sc ? 'End the call' : 'End session'}</button>
           </div>
         </div>
       </div>
@@ -485,13 +477,13 @@ export default function Interview(p: InterviewProps) {
               onScroll={e => { const el = e.currentTarget; stuck.current = el.scrollHeight - el.scrollTop - el.clientHeight < 40 }}>
               {p.answers.map((item, i) => (
                 <div key={i} className="iv-turns">
-                  <div className="iv-b iv-b--m"><span className="iv-who">MIRROR</span><p>{item.question}</p></div>
-                  <div className="iv-b iv-b--u"><span className="iv-who">You{stamps[i] ? <time> · {stamps[i]}</time> : null}</span><p>{item.answer}</p></div>
+                  <RoomMessage speaker="mirror">{item.question}</RoomMessage>
+                  <RoomMessage speaker="you" detail={stamps[i] && <time> · {stamps[i]}</time>}>{item.answer}</RoomMessage>
                 </div>
               ))}
-              <div className="iv-b iv-b--m"><span className="iv-who">MIRROR</span><p>{p.question}</p></div>
+              <RoomMessage speaker="mirror">{p.question}</RoomMessage>
               {speaking && hasSpoken && (
-                <div className="iv-b iv-b--u iv-b--live"><span className="iv-who">You · speaking</span><p>{spoken}<span className="iv-caret" aria-hidden="true" /></p></div>
+                <RoomMessage speaker="you" detail=" · speaking">{spoken}<span className="iv-caret" aria-hidden="true" /></RoomMessage>
               )}
             </div>
           </div>
@@ -542,7 +534,7 @@ export default function Interview(p: InterviewProps) {
               {sendButton}
               {p.onStartNew && <button type="button" className="ml-btn ml-btn--sm" onClick={p.onStartNew}>Start a new interview</button>}
               {!sc && <button type="button" className="ml-btn ml-btn--quiet ml-btn--sm" onClick={p.onContinueLater}>Continue later</button>}
-              <button type="button" className="ml-btn ml-btn--quiet ml-btn--sm" onClick={endFromSheet}><Square size={14} aria-hidden="true" />{sc ? 'End the call' : 'End session'}</button>
+              <button type="button" className="ml-btn ml-btn--quiet ml-btn--sm iv-end" onClick={endFromSheet}><PhoneOff size={16} aria-hidden="true" />{sc ? 'End the call' : 'End session'}</button>
             </div>
           </div>
           <p className="iv-foot"><Volume2 size={14} aria-hidden="true" />Saved as you go. MIRROR doesn’t keep your audio.</p>

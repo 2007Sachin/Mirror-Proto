@@ -5,7 +5,6 @@ import { inspectAttr } from 'kimi-plugin-inspect-react'
 
 // https://vite.dev/config/
 export default defineConfig({
-  base: './',
   plugins: [inspectAttr(), react()],
   // The SQL round loads sql.js lazily. Without this, the dev server discovers it on first use, re-optimises
   // and reloads the whole page, which throws the user back to the landing screen.
@@ -20,7 +19,7 @@ export default defineConfig({
         target: 'http://localhost:8787',
         rewrite: p => p.replace(/^\/api/, ''),
       },
-      // Sign-in routes live at /auth on the server (no rewrite); the magic link lands on /auth/callback.
+      // Sign-in routes live at /auth on the server (no rewrite); email confirmation and recovery return to /auth/callback.
       '/auth': { target: 'http://localhost:8787' },
       '/ws/voice': {
         target: 'ws://localhost:8787',

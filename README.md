@@ -62,4 +62,4 @@ MIRROR-Product-Prototype/
 
 ## Prototype scope
 
-Phase 1 text interviews persist through the Hono API (`npm run dev:server`). Without NVIDIA/Supabase credentials the API runs in memory mode with catalog follow-ups; reflection generation returns a retryable provider error. Voice remains a Phase 2 preview. No authentication.
+Phase 1 text interviews persist through the Hono API (`npm run dev:server`). Without NVIDIA/Supabase credentials the API runs in memory mode with catalog follow-ups; reflection generation returns a retryable provider error. Voice remains a Phase 2 preview. In Supabase mode, create an account at `/signup` and sign in at `/login` with your email and password.

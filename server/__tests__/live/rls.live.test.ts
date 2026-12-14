@@ -191,6 +191,27 @@ describe.skipIf(!LIVE)('live RLS: two users, twelve tables', () => {
     const { error } = await b.db.from('mirror_stories').insert({ user_id: randomUUID(), title: 'x', themes: [] })
     expect(error).not.toBeNull()
   })
+
+  it('keeps a prep rehearsal immutable and isolated even when two owners use the same ID', async () => {
+    const table = 'mirror_prep_rehearsals'
+    const row = {
+      id: randomUUID(), user_id: a.id, requirement: 'Share a finding clearly',
+      question: 'How did you share a finding?', first_answer: 'I presented my findings to the group.',
+      second_answer: 'I showed the difference in wait times and explained the staffing decision.',
+      interview_date: '2028-01-01', role: 'Data analyst',
+    }
+    expect((await a.db.from(table).insert(row).select().single()).error).toBeNull()
+    expect((await a.db.from(table).insert(row)).error?.code).toBe('23505')
+    expect((await b.db.from(table).select().eq('id', row.id)).data).toEqual([])
+    expect((await b.db.from(table).delete().eq('id', row.id).select()).data).toEqual([])
+    expect((await b.db.from(table).insert(row)).error).not.toBeNull()
+    expect((await anonDb.from(table).select().eq('id', row.id)).error).not.toBeNull()
+    expect((await b.db.from(table).insert({ ...row, user_id: b.id, role: 'Other role' }).select().single()).error).toBeNull()
+    expect((await a.db.from(table).update({ role: 'Changed role' }).eq('id', row.id)).error).not.toBeNull()
+    expect((await a.db.from(table).select('role').eq('id', row.id).single()).data).toEqual({ role: row.role })
+    expect((await b.db.from(table).select('role').eq('id', row.id).single()).data).toEqual({ role: 'Other role' })
+  })
+
   it('round-trips every column of migration 0009 through the repository, as a third user', async () => {
     const admin = createClient(url, service, opts)
     c = await makeUser(admin, 'c')

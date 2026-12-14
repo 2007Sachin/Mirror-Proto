@@ -3,24 +3,23 @@
    Loaded last (main.tsx). Selectors repeat a class where the older page and theme sheets would otherwise win. */
 
 /* ---------- Shell ---------- */
-.workspace-app.app { background: var(--p-bg); }
-.workspace-app.app .sidebar { background: var(--p-bg); border-right: 1px solid var(--p-line); padding: 20px 14px 16px; }
+.workspace-app.app { background: radial-gradient(ellipse at 85% 0, color-mix(in srgb, var(--p-bg) 82%, #e8b4ef), transparent 48%), var(--p-bg); }
+.workspace-app.app .workspace-header { border-bottom: 1px solid var(--p-line); }
+.workspace-app.app .workspace-content { padding-top: 20px; }
+.workspace-app.app .sidebar { background: color-mix(in srgb, var(--p-surface) 80%, var(--p-chip)); border-right: 1px solid var(--p-line); padding: 20px 14px 16px; }
 .workspace-app.app .sidebar-top { padding: 0 6px 18px; }
 .workspace-app .brand { gap: 10px; }
-.workspace-app .brand-mark { position: relative; width: 24px; height: 24px; border-radius: 50%; flex: none; display: block;
-  background: radial-gradient(circle at 34% 30%, #ffd08a 0, #d4693a 38%, #8a3a7a 68%, #2b2160 100%);
-  -webkit-mask: radial-gradient(circle, #000 52%, transparent 58%) 0 0 / 4px 4px; mask: radial-gradient(circle, #000 52%, transparent 58%) 0 0 / 4px 4px; }
 .workspace-app .brand-mark i { display: none; }
 .workspace-app.app .sidebar nav { gap: 2px; }
 .workspace-app.app .sidebar :is(nav button, .sidebar-bottom > button) { position: relative; min-height: 40px; padding: 0 12px; border-radius: 10px; border: 1px solid transparent; font-size: 14.5px; font-weight: 450; color: var(--p-ink-2); gap: 12px; }
 .workspace-app.app .sidebar :is(nav button, .sidebar-bottom > button):hover { background: var(--p-chip); color: var(--p-ink); }
-.workspace-app.app .sidebar :is(nav button, .sidebar-bottom > button).active { background: var(--p-surface); border-color: var(--p-line); color: var(--p-ink); box-shadow: 0 1px 2px rgba(17, 17, 17, .05); }
+.workspace-app.app .sidebar :is(nav button, .sidebar-bottom > button).active { background: var(--p-chip); border-color: var(--p-line); color: var(--p-ink); box-shadow: 0 1px 2px rgba(17, 17, 17, .05); }
 .workspace-app.app .sidebar :is(nav button, .sidebar-bottom > button).active svg { color: #993dca; }
 .workspace-app.app .sidebar :is(nav button, .sidebar-bottom > button).active::before { content: ""; position: absolute; left: -15px; top: 50%; width: 3px; height: 18px; margin-top: -9px; border-radius: 0 3px 3px 0; background: #993dca; }
 .workspace-app.app .demo-profile { border-radius: 12px; }
-.workspace-app.app .workspace-header { background: transparent; border-bottom: 0; backdrop-filter: none; -webkit-backdrop-filter: none; height: 56px; padding: 0 clamp(16px, 3vw, 32px); }
+.workspace-app.app .workspace-header { background: transparent; backdrop-filter: none; -webkit-backdrop-filter: none; height: 56px; padding: 0 clamp(16px, 3vw, 32px); }
 .workspace-app .demo-badge { font-family: var(--p-sans); font-size: 11px; font-weight: 500; letter-spacing: .14em; text-transform: uppercase; padding: 5px 12px; background: var(--p-surface); border: 1px solid var(--p-line); color: var(--p-ink-3); }
-.workspace-app .avatar-button { width: 36px; height: 36px; border-radius: 50%; background: #111; color: #fff; font-weight: 500; }
+.workspace-app .avatar-button { width: 36px; height: 36px; border-radius: 50%; background: var(--p-btn); color: var(--p-btn-ink); font-weight: 500; }
 .workspace-app .workspace-content { max-width: 1240px; padding: 8px clamp(20px, 4vw, 48px) 72px; }
 .workspace-app .prep-page, .workspace-app .prep-jobs, .workspace-app .prep-plan { padding-inline: clamp(20px, 4vw, 48px); max-width: 1240px; margin-inline: auto; box-sizing: border-box; width: 100%; }
 
@@ -82,3 +81,10 @@ button.fc.fc.fc:hover { border-color: var(--p-line-strong); transform: translate
 .auth-split__orb .orb-wrap > div { width: 100% !important; height: 100% !important; }
 .workspace-app .page-title { margin-bottom: 32px; }
 .auth-split :is(label, .auth-label) { font-family: var(--p-sans); font-size: 12px; font-weight: 500; letter-spacing: .14em; text-transform: uppercase; color: var(--p-ink-3); }
+
+@media (prefers-color-scheme: light) {
+  :is(.workspace-app, .mirror-landing.iv) :is(.m-btn:not(.m-btn--quiet), .ml-btn:not(.ml-btn--quiet)),
+  .auth-split .auth-primary { background: var(--mirror-button); color: var(--p-btn-ink); }
+  :is(.workspace-app, .mirror-landing.iv) :is(.m-btn:not(.m-btn--quiet), .ml-btn:not(.ml-btn--quiet)):not(:disabled):hover,
+  .auth-split .auth-primary:not(:disabled):hover { background: var(--mirror-button-hover); }
+}

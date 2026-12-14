@@ -140,7 +140,16 @@ export interface FollowUpRequest {
   nextIndex: number
 }
 
+export const AnswerFeedbackSchema = z.object({
+  kind: z.enum(['relevant', 'partial', 'uncertain', 'off_topic']),
+  heading: z.string().trim().min(3).max(100),
+  detail: z.string().trim().min(8).max(350),
+  excerpt: z.string().max(250).nullable(),
+})
+export type AnswerFeedback = z.infer<typeof AnswerFeedbackSchema>
+export interface AnswerFeedbackRequest { requirement: string; question: string; answer: string; firstAnswer?: string }
 export interface ReflectionProvider {
+  generateAnswerFeedback?(request: AnswerFeedbackRequest): Promise<AnswerFeedback>
   generateReflection(request: ProviderRequest): Promise<ReflectionOutput>
   /** Levels with the learner's own words. Absent: the notes are written without an evaluation. */
   generateEvaluation?(request: ProviderRequest): Promise<EvaluationOutput>

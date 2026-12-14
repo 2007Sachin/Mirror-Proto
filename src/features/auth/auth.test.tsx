@@ -3,48 +3,51 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { ApiError } from '../../lib/api'
 
-const requestMagicLink = vi.fn()
+const authenticate = vi.fn()
 vi.mock('../../lib/api', async orig => {
   const actual = await orig<typeof import('../../lib/api')>()
-  return { ...actual, authApi: { ...actual.authApi, requestMagicLink: (e: string) => requestMagicLink(e) } }
+  return { ...actual, authApi: { ...actual.authApi, authenticate: (...args: unknown[]) => authenticate(...args) } }
 })
 import SignIn from './SignIn'
 import AccountMenu from './AccountMenu'
 
-beforeEach(() => requestMagicLink.mockReset())
+beforeEach(() => authenticate.mockReset())
 afterEach(cleanup)
 
-const type = (v: string) => fireEvent.change(screen.getByLabelText('Email'), { target: { value: v } })
+function fillCredentials() {
+  fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'me@example.com' } })
+  fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'test password' } })
+}
 
 describe('SignIn', () => {
-  it('sends the link and shows the calm sent state with the address', async () => {
-    requestMagicLink.mockResolvedValue({ ok: true })
-    render(<SignIn googleEnabled={false} />)
-    type('me@example.com')
-    fireEvent.click(screen.getByRole('button', { name: 'Send me a link' }))
+  it('submits a password login and refreshes the session', async () => {
+    const onAuthenticated = vi.fn()
+    authenticate.mockResolvedValue({ confirmationRequired: false })
+    render(<SignIn onAuthenticated={onAuthenticated} />)
+    fillCredentials()
+    fireEvent.click(screen.getByRole('button', { name: 'Sign in' }))
+    await waitFor(() => expect(onAuthenticated).toHaveBeenCalledTimes(1))
+    expect(authenticate).toHaveBeenCalledWith('login', 'me@example.com', 'test password')
+    expect(screen.getByRole('link', { name: /create an account/i }).getAttribute('href')).toBe('/signup')
+  })
+
+  it('creates an account and shows confirmation instructions when required', async () => {
+    const onAuthenticated = vi.fn()
+    authenticate.mockResolvedValue({ confirmationRequired: true })
+    render(<SignIn mode="signup" onAuthenticated={onAuthenticated} />)
+    fillCredentials()
+    fireEvent.click(screen.getByRole('button', { name: 'Create account' }))
     expect(await screen.findByRole('heading', { name: 'Check your email' })).toBeTruthy()
-    expect(screen.getByText('me@example.com')).toBeTruthy()
-    expect(requestMagicLink).toHaveBeenCalledWith('me@example.com')
-    fireEvent.click(screen.getByRole('button', { name: 'Use a different email' }))
-    expect(screen.getByLabelText('Email')).toBeTruthy()
+    expect(authenticate).toHaveBeenCalledWith('signup', 'me@example.com', 'test password')
+    expect(onAuthenticated).not.toHaveBeenCalled()
   })
 
-  it('shows plain messages for a rate limit and for a failure', async () => {
-    requestMagicLink.mockRejectedValueOnce(new ApiError(429, 'x', null))
-    render(<SignIn googleEnabled={false} />)
-    type('a@b.co')
-    fireEvent.click(screen.getByRole('button', { name: 'Send me a link' }))
-    expect((await screen.findByRole('alert')).textContent).toMatch(/wait a few minutes/)
-    requestMagicLink.mockRejectedValueOnce(new Error('down'))
-    fireEvent.click(screen.getByRole('button', { name: 'Send me a link' }))
-    await waitFor(() => expect(screen.getByRole('alert').textContent).toMatch(/could not send/))
-  })
-
-  it('shows Continue with Google only when enabled', () => {
-    const { rerender } = render(<SignIn googleEnabled={false} />)
-    expect(screen.queryByText('Continue with Google')).toBeNull()
-    rerender(<SignIn googleEnabled />)
-    expect(screen.getByText('Continue with Google').getAttribute('href')).toBe('/auth/google')
+  it('shows an invalid credentials error', async () => {
+    authenticate.mockRejectedValueOnce(new ApiError(401, 'The email or password is incorrect.', null))
+    render(<SignIn onAuthenticated={() => undefined} />)
+    fillCredentials()
+    fireEvent.click(screen.getByRole('button', { name: 'Sign in' }))
+    expect((await screen.findByRole('alert')).textContent).toMatch(/incorrect/)
   })
 })
 

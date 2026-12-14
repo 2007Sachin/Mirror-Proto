@@ -48,6 +48,7 @@ vi.mock('./lib/api', () => ({
   },
 }))
 vi.mock('./lib/data', () => ({
+  userKey: (key: string) => `test.${key}`,
   stories: {
     list: async () => [{ id: 'st', workspaceId: 'w', createdAt: '2026-11-01', updatedAt: '', title: 'Billing cutover', themes: ['deadline-pressure'], situation: 'When we had a deadline.', task: 'I had to cut scope.', action: 'I led the cutover.', result: 'We finished early.', quote: null, question: null, sourceInterviewId: null, sourceTurnId: null }],
     create: async () => { throw new Error('no') },

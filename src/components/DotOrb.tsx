@@ -38,7 +38,7 @@ export function DotOrb({ energy = 0, className }: { energy?: number; className?:
     const cv = ref.current
     const ctx = cv?.getContext('2d')
     if (!cv || !ctx) return
-    const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false
+    const motionPreference = window.matchMedia?.('(prefers-reduced-motion: reduce)')
     let w = 0, h = 0, raf = 0, last = 0, spin = Math.random() * 6, pulse = 0, e = target.current
     let visible = true
 
@@ -84,7 +84,7 @@ export function DotOrb({ energy = 0, className }: { energy?: number; className?:
       raf = requestAnimationFrame(loop)
     }
     const sync = () => {
-      const run = visible && !document.hidden && !reduce
+      const run = visible && !document.hidden && !motionPreference?.matches && !cv.closest('.reduce-motion')
       if (run && !raf) { last = performance.now(); raf = requestAnimationFrame(loop) }
       else if (!run && raf) { cancelAnimationFrame(raf); raf = 0 }
     }
@@ -93,10 +93,12 @@ export function DotOrb({ energy = 0, className }: { energy?: number; className?:
     ro?.observe(cv)
     const io = typeof IntersectionObserver !== 'undefined' ? new IntersectionObserver(en => { visible = en[en.length - 1].isIntersecting; sync() }) : null
     io?.observe(cv)
+    motionPreference?.addEventListener?.('change', sync)
     document.addEventListener('visibilitychange', sync)
     sync()
     return () => {
       cancelAnimationFrame(raf); ro?.disconnect(); io?.disconnect()
+      motionPreference?.removeEventListener?.('change', sync)
       document.removeEventListener('visibilitychange', sync)
     }
   }, [])

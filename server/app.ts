@@ -22,7 +22,7 @@ import { z } from 'zod'
 import { summarise } from './domain/practice.js'
 import { buildRounds, extractSkills } from './domain/scout.js'
 import { extractClaims, matchClaims } from './domain/resume.js'
-import type { ReflectionProvider } from './providers/types.js'
+import { AnswerFeedbackSchema, type ReflectionProvider } from './providers/types.js'
 import { ProviderFailure, createNimClient, withDeadline, type NimLog } from './providers/nim.js'
 import { requireUser } from './auth/requireUser.js'
 import { originCheck } from './auth/csrf.js'
@@ -35,6 +35,7 @@ import { registerMatchRoutes } from './routes/match.js'
 import { registerAloudRoutes } from './routes/aloud.js'
 import { registerScreenRoutes } from './routes/screen.js'
 import { registerAuthRoutes } from './routes/auth.js'
+import { registerPrepRehearsalRoutes } from './routes/prepRehearsals.js'
 import { registerMeRoutes } from './routes/me.js'
 import { registerRoomFeedbackRoutes } from './routes/roomFeedback.js'
 import { buildScreeningQuestions, screenTimeUp } from './domain/screening.js'
@@ -132,6 +133,7 @@ export function buildApp(deps: AppDeps): Hono {
         : null
   // Every AI call gets the same overall deadline; a miss is a ProviderFailure, and each call site falls back.
   const provider: ReflectionProvider | null = rawProvider && {
+    generateAnswerFeedback: rawProvider.generateAnswerFeedback && (r => withDeadline(rawProvider.generateAnswerFeedback!(r), deadlineMs)),
     generateReflection: r => withDeadline(rawProvider.generateReflection(r), deadlineMs),
     generateEvaluation: rawProvider.generateEvaluation && (r => withDeadline(rawProvider.generateEvaluation!(r), deadlineMs)),
     generateFollowUp: rawProvider.generateFollowUp && (r => withDeadline(rawProvider.generateFollowUp!(r), deadlineMs)),
@@ -243,10 +245,11 @@ export function buildApp(deps: AppDeps): Hono {
   const guard = requireUser(auth, repoFor)
   api.use('*', originCheck(env)) // cookie auth: refuse cross-site writes
   // Guarded by default: a new route is private unless it is listed here. (/auth/* is mounted on `app`, outside this group.)
-  const PUBLIC = /^(\/api)?\/(health|capabilities|integration-status)$/
+  const PUBLIC = /^(\/api)?\/(health|capabilities|integration-status|rehearsal-feedback)$/
   api.use('*', (c, next) => (PUBLIC.test(c.req.path) ? next() : guard(c, next)))
   // Cap request sizes before anything is buffered: 6 MB for the PDF and the audio, 64 KB for JSON.
   const limit = (maxSize: number) => bodyLimit({ maxSize, onError: c => c.json({ error: 'payload_too_large' }, 413) })
+  api.use('/rehearsal-feedback', limit(16 * 1024))
   api.use('/onboarding/resume', limit(6 * 1024 * 1024))
   api.use('/onboarding/transcribe', limit(6 * 1024 * 1024))
   api.use('/onboarding/step', limit(64 * 1024))
@@ -255,9 +258,38 @@ export function buildApp(deps: AppDeps): Hono {
   api.use('/targets/*', limit(64 * 1024))
   api.use('/practice/*', limit(64 * 1024))
   api.use('/replay/*', limit(64 * 1024))
+  api.use('/prep-rehearsals', limit(64 * 1024))
   api.use('/stories', limit(64 * 1024))
   api.use('/stories/*', limit(64 * 1024))
   api.use('/resume/*', limit(64 * 1024))
+
+  // shortcut: per-process limit; use a shared limiter when running multiple server instances.
+  const feedbackHits = new Map<string, number[]>()
+  api.post('/rehearsal-feedback', async c => {
+    const { getConnInfo } = await import('@hono/node-server/conninfo')
+    let address = 'unknown'
+    try { address = getConnInfo(c).remote.address || address } catch { /* Test adapters may not expose the peer. */ }
+    if (env.trustProxy) address = c.req.header('x-forwarded-for')?.split(',')[0]?.trim() || address
+    const now = Date.now()
+    for (const [key, times] of feedbackHits) if (!times.some(time => time > now - 600_000)) feedbackHits.delete(key)
+    const recent = (feedbackHits.get(address) ?? []).filter(time => time > now - 600_000)
+    if (recent.length >= 20 || feedbackHits.size >= 10_000) return c.json({ error: 'too_many_requests' }, 429)
+    feedbackHits.set(address, [...recent, now])
+    const body = z.object({
+      requirement: z.string().trim().min(8).max(500),
+      question: z.string().trim().min(8).max(600),
+      answer: z.string().trim().min(1).max(3000),
+      firstAnswer: z.string().trim().min(1).max(3000).optional(),
+    }).strict().safeParse(await c.req.json().catch(() => null))
+    if (!body.success) return c.json({ error: 'invalid_request_body' }, 400)
+    c.header('Cache-Control', 'no-store')
+    if (!provider?.generateAnswerFeedback) return c.json({ error: 'feedback_unavailable' }, 503)
+    try {
+      const result = AnswerFeedbackSchema.safeParse(await provider.generateAnswerFeedback(body.data))
+      if (!result.success || (result.data.excerpt && !body.data.answer.includes(result.data.excerpt))) return c.json({ error: 'feedback_unavailable' }, 503)
+      return c.json(result.data)
+    } catch { return c.json({ error: 'feedback_unavailable' }, 503) }
+  })
 
   api.get('/health', c =>
     c.json({
@@ -833,6 +865,7 @@ export function buildApp(deps: AppDeps): Hono {
   registerAloudRoutes(api, routeDeps)
   registerScreenRoutes(api, routeDeps)
   registerRoomFeedbackRoutes(api)
+  registerPrepRehearsalRoutes(api)
   // Deleting a user's data also drops their in-memory caches (keys start with `<workspace>:`).
   registerMeRoutes(api, routeDeps, workspace => {
     for (const cache of [idempotency, coachNotes]) for (const k of [...cache.keys()]) if (k.startsWith(`${workspace}:`)) cache.delete(k)

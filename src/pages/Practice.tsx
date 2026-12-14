@@ -83,7 +83,7 @@ export default function Practice({ initialItemId = null, onInitialConsumed, onCh
         <div className="pr-wrap">
           {saveFailed && <p className="pr-note" role="status">Your last answer could not be saved. It will not count toward Today yet.</p>}
           <DrillBoundary onBack={() => setItem(null)}>
-            <Suspense fallback={<p className="pr-note" role="status">{item.track === 'python' ? 'Getting the Python runtime ready…' : 'Opening the exercise…'}</p>}>
+            <Suspense fallback={<PageSkeleton label={item.track === 'python' ? 'Getting the Python runtime ready…' : 'Opening the exercise…'} />}>
               <Drill key={item.id} item={item} onAttempt={report => record(report)} onClose={() => setItem(null)} />
             </Suspense>
           </DrillBoundary>
@@ -141,7 +141,7 @@ export default function Practice({ initialItemId = null, onInitialConsumed, onCh
               const Drill = mod.Drill
               return (
                 <DrillBoundary onBack={onClose}>
-                  <Suspense fallback={<p className="pr-note" role="status">Opening the exercise…</p>}>
+                  <Suspense fallback={<PageSkeleton label="Opening the exercise…" />}>
                     <Drill key={it.id} item={it} onAttempt={onAttempt} onClose={onClose} />
                   </Suspense>
                 </DrillBoundary>

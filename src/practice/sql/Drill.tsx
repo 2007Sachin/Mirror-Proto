@@ -1,3 +1,4 @@
+import PageSkeleton from '../../ui/PageSkeleton'
 import { Suspense, lazy, useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { modules } from './curriculum'
 import { isConceptId } from './concepts/logic'
@@ -318,6 +319,6 @@ function SqlDrill({ item, onAttempt, onClose }: DrillProps) {
 const ConceptDrill = lazy(() => import('./concepts/ConceptDrill'))
 export default function Drill(props: DrillProps) {
   return isConceptId(props.item.id)
-    ? <Suspense fallback={<p className="sqd-skel" role="status">Loading…</p>}><ConceptDrill {...props} /></Suspense>
+    ? <Suspense fallback={<PageSkeleton label="Loading the concept drill" />}><ConceptDrill {...props} /></Suspense>
     : <SqlDrill {...props} />
 }

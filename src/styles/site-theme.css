@@ -2,18 +2,18 @@
    Loaded after paper*.css on purpose. It re-points the paper tokens, so every page follows without markup changes.
    Values come from src/site/site.css (--ms-*). */
 :root {
-  --p-bg: #fbfaf9;
+  --p-bg: #fcf8fb;
   --p-surface: #fff;
-  --p-chip: #f6f5f3;
-  --p-hover: #f0eeeb;
-  --p-line: #eae8e5;
-  --p-line-strong: #cfcdca;
-  --p-ink: #111;
-  --p-ink-2: #494846;
-  --p-ink-3: #6a6865;
+  --p-chip: #f6edf7;
+  --p-hover: #f1e5f4;
+  --p-line: var(--mirror-line);
+  --p-line-strong: #cdbbd1;
+  --p-ink: var(--mirror-plum);
+  --p-ink-2: var(--mirror-muted-plum);
+  --p-ink-3: #725c7a;
   --p-blue: #993dca;
   --p-blue-ink: #7a20a6;
-  --p-btn: #111;
+  --p-btn: var(--mirror-action);
   --p-btn-ink: #fff;
   --p-card-shadow: 0 1px 3px rgba(17, 17, 17, .05), 0 6px 6px rgba(17, 17, 17, .03);
   --p-ease: cubic-bezier(.23, 1, .32, 1);
@@ -22,12 +22,12 @@
 }
 @media (prefers-color-scheme: dark) {
   :root {
-    --p-bg: #111;
-    --p-surface: #1c1b1a;
-    --p-chip: #232221;
-    --p-hover: #2a2928;
-    --p-line: #2e2d2b;
-    --p-line-strong: #52504d;
+    --p-bg: #171120;
+    --p-surface: #241b2e;
+    --p-chip: #2f233a;
+    --p-hover: #3b2a48;
+    --p-line: #42334d;
+    --p-line-strong: #665170;
     --p-ink: #f6f5f3;
     --p-ink-2: #c4c2bf;
     --p-ink-3: #a09e9b;

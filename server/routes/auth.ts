@@ -14,10 +14,15 @@ export interface AuthRouteDeps {
   clientFactory?: AuthClientFactory
 }
 
-const emailSchema = z.object({ email: z.string().trim().toLowerCase().email().max(254) })
+const credentials = z.object({
+  email: z.string().trim().toLowerCase().email().max(254),
+  password: z.string().min(1).max(72),
+})
+const newPassword = z.string().min(8).max(72).refine(password => new TextEncoder().encode(password).length <= 72)
+const signupCredentials = credentials.extend({ password: newPassword, next: z.literal('/rehearsals').optional() })
 
 const WINDOW_MS = 10 * 60 * 1000
-const MAX_SENDS = 5
+const MAX_ATTEMPTS = 5
 
 /** Only a path on this site: one leading slash, no `//`, no backslash, no control characters. */
 export function safeNext(next: string | undefined): string {
@@ -32,16 +37,16 @@ export function safeNext(next: string | undefined): string {
 export function registerAuthRoutes(app: Hono, { env, auth, repoFor, clientFactory = defaultClientFactory }: AuthRouteDeps): void {
   const a = new Hono()
   a.use('*', originCheck(env))
-  const providers = { google: env.authGoogle }
+  const providers = { google: false }
   const client = (c: Context) => clientForContext(c, env, clientFactory)
   const configured = Boolean(env.supabaseUrl && env.supabaseAnonKey)
 
-  // ponytail: in-memory limiter, per process. Move to a shared store if the server runs on several instances.
+  // shortcut: limits are per process, move them to a shared store when running multiple instances.
   const hits = new Map<string, number[]>()
   const limited = (key: string) => {
     const now = Date.now()
     const recent = (hits.get(key) ?? []).filter(t => now - t < WINDOW_MS)
-    if (recent.length >= MAX_SENDS) { hits.set(key, recent); return true }
+    if (recent.length >= MAX_ATTEMPTS) { hits.set(key, recent); return true }
     hits.set(key, [...recent, now])
     return false
   }
@@ -50,34 +55,85 @@ export function registerAuthRoutes(app: Hono, { env, auth, repoFor, clientFactor
     try { return getConnInfo(c).remote.address || 'unknown' } catch { return 'unknown' }
   }
 
-  a.post('/magic-link', async c => {
-    const parsed = emailSchema.safeParse(await c.req.json().catch(() => null))
-    if (!parsed.success) return c.json({ error: 'invalid_email' }, 400)
-    const { email } = parsed.data
-    if (limited(`ip:${ipOf(c)}`) || limited(`email:${email}`)) {
-      return c.json({ error: 'Too many requests. Please wait a few minutes and try again.' }, 429)
-    }
-    if (!configured) return c.json({ error: 'Sign-in is not set up yet.' }, 503)
-    const { error } = await client(c).auth.signInWithOtp({
-      email,
-      options: { emailRedirectTo: `${env.siteUrl}/auth/callback`, shouldCreateUser: true },
+  for (const action of ['login', 'signup'] as const) {
+    a.post(`/${action}`, async c => {
+      const signup = action === 'signup'
+      const schema = signup ? signupCredentials : credentials
+      const parsed = schema.safeParse(await c.req.json().catch(() => null))
+      if (!parsed.success) return c.json({ error: signup ? 'Enter a valid email and a password of 8 to 72 characters.' : 'Enter a valid email and password.' }, 400)
+      const { email, password } = parsed.data
+      const destination = 'next' in parsed.data && parsed.data.next === '/rehearsals' ? '/rehearsals' : '/workspace'
+      if (limited(`${action}:ip:${ipOf(c)}`) || limited(`${action}:email:${email}`)) {
+        return c.json({ error: 'Too many attempts. Please wait a few minutes and try again.' }, 429)
+      }
+      if (!configured) return c.json({ error: 'Sign-in is unavailable. Please try again later.' }, 503)
+      const supabase = client(c)
+      const { data, error } = signup
+        ? await supabase.auth.signUp({
+            email, password,
+            options: { emailRedirectTo: `${env.siteUrl}/auth/callback?next=${destination}` },
+          })
+        : await supabase.auth.signInWithPassword({ email, password })
+      if (error?.status === 429) return c.json({ error: 'Too many attempts. Please wait a few minutes and try again.' }, 429)
+      if (error?.code === 'email_not_confirmed') return c.json({ error: 'Confirm your email before signing in.' }, 401)
+      if (signup && (error?.code === 'user_already_exists' || error?.code === 'email_exists')) {
+        return c.json({ confirmationRequired: true })
+      }
+      if (error?.code === 'weak_password') return c.json({ error: 'Choose a stronger password.' }, 400)
+      if (error?.code === 'invalid_credentials') return c.json({ error: 'The email or password is incorrect.' }, 401)
+      if (error) return c.json({ error: 'We could not complete your request. Please try again.' }, 502)
+      const { user, session } = data
+      if (signup && !session) return c.json({ confirmationRequired: true })
+      if (!user || !session) return c.json({ error: 'The email or password is incorrect.' }, 401)
+      await ensureWorkspace(user, session.access_token)
+      return c.json({ confirmationRequired: false })
     })
-    if (error?.status === 429) return c.json({ error: 'Too many requests. Please wait a few minutes and try again.' }, 429)
-    if (error) return c.json({ error: 'We could not send the link. Please try again.' }, 502)
+  }
+
+  const ensureWorkspace = (user: { id: string; email?: string }, accessToken: string) =>
+    // The next protected request retries provisioning if it fails here.
+    repoFor({ id: user.id, email: user.email ?? null, accessToken })
+      .ensureWorkspace(user.id)
+      .catch(() => undefined)
+
+  a.post('/recover', async c => {
+    const parsed = credentials.pick({ email: true }).safeParse(await c.req.json().catch(() => null))
+    if (!parsed.success) return c.json({ error: 'Enter a valid email.' }, 400)
+    const { email } = parsed.data
+    if (limited(`recover:ip:${ipOf(c)}`) || limited(`recover:email:${email}`)) {
+      return c.json({ error: 'Too many attempts. Please wait a few minutes and try again.' }, 429)
+    }
+    if (!configured) return c.json({ error: 'Password setup is unavailable. Please try again later.' }, 503)
+    const { error } = await client(c).auth.resetPasswordForEmail(email, {
+      redirectTo: `${env.siteUrl}/auth/callback?next=/reset-password`,
+    })
+    if (error?.status === 429) return c.json({ error: 'Too many attempts. Please wait a few minutes and try again.' }, 429)
+    if (error) return c.json({ error: 'We could not send the email. Please try again.' }, 502)
+    return c.json({ ok: true })
+  })
+
+  a.post('/password', async c => {
+    if (!configured) return c.json({ error: 'Open a new password setup link and try again.' }, 401)
+    const parsed = z.object({ password: newPassword }).safeParse(await c.req.json().catch(() => null))
+    if (!parsed.success) return c.json({ error: 'Use at least 8 characters and at most 72 bytes.' }, 400)
+    const supabase = client(c)
+    const { data } = await supabase.auth.getUser()
+    if (!data.user) return c.json({ error: 'Open a new password setup link and try again.' }, 401)
+    const { error } = await supabase.auth.updateUser(parsed.data)
+    if (error) return c.json({ error: 'We could not set that password. Try a different password or request a new link.' }, 400)
     return c.json({ ok: true })
   })
 
   a.get('/callback', async c => {
     const code = c.req.query('code')
-    if (!code || !configured) return c.redirect('/?auth=failed', 302)
+    const next = c.req.query('next')
+    const failure = next === '/rehearsals' ? '/login?auth=failed&next=/rehearsals' : '/login?auth=failed'
+    if (!code || !configured) return c.redirect(failure, 302)
     const { data, error } = await client(c).auth.exchangeCodeForSession(code)
-    if (error || !data.session) return c.redirect('/?auth=failed', 302)
+    if (error || !data.session) return c.redirect(failure, 302)
     const { user, session } = data
-    // First sign-in: the workspace row. requireUser also ensures it, so a failure here is retried on the next request.
-    await repoFor({ id: user.id, email: user.email ?? null, accessToken: session.access_token })
-      .ensureWorkspace(user.id)
-      .catch(() => undefined)
-    return c.redirect(safeNext(c.req.query('next')), 302)
+    await ensureWorkspace(user, session.access_token)
+    return c.redirect(safeNext(next), 302)
   })
 
   a.post('/signout', async c => {
@@ -95,16 +151,7 @@ export function registerAuthRoutes(app: Hono, { env, auth, repoFor, clientFactor
     return c.json({ user: { id: user.id, email: user.email }, providers })
   })
 
-  a.get('/google', async c => {
-    if (!env.authGoogle || !configured) return c.json({ error: 'not_found' }, 404)
-    const { data, error } = await client(c).auth.signInWithOAuth({
-      provider: 'google',
-      options: { redirectTo: `${env.siteUrl}/auth/callback`, skipBrowserRedirect: true },
-    })
-    if (error || !data?.url) return c.redirect('/?auth=failed', 302)
-    return c.redirect(data.url, 302)
-  })
-
+  a.all('*', c => c.json({ error: 'not_found' }, 404))
   app.route('/auth', a)
   app.route('/api/auth', a)
 }

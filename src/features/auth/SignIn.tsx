@@ -1,41 +1,62 @@
-import { useId, useRef, useState, type FormEvent } from 'react'
+import { useId, useState, type FormEvent } from 'react'
 import '../../landing.css'
 import './auth.css'
 import { ApiError, authApi } from '../../lib/api'
 import { LiveOrb } from '../../components/LiveOrb'
 
 interface Props {
-  googleEnabled: boolean
-  /** Shown when the last attempt (an old or used link) did not work. */
-  notice?: string | null
+  mode?: 'login' | 'signup' | 'recover' | 'reset'
+  onAuthenticated: () => void
   onBack?: () => void
 }
 
-const messageFor = (e: unknown) =>
-  e instanceof ApiError && e.status === 429
-    ? 'Too many tries just now. Please wait a few minutes and try again.'
-    : e instanceof ApiError && e.status === 400
-      ? 'That email does not look right. Please check it.'
-      : 'We could not send the link. Please try again.'
-
-export default function SignIn({ googleEnabled, notice, onBack }: Props) {
+export default function SignIn({ mode = 'login', onAuthenticated, onBack }: Props) {
   const id = useId()
   const [email, setEmail] = useState('')
-  const [sentTo, setSentTo] = useState<string | null>(null)
-  const [error, setError] = useState<string | null>(null)
+  const [password, setPassword] = useState('')
+  const [confirmEmail, setConfirmEmail] = useState(false)
+  const [error, setError] = useState<string | null>(() =>
+    mode === 'login' && new URLSearchParams(window.location.search).get('auth') === 'failed'
+      ? 'That email link has expired or is invalid. Try signing in or request a new password setup link.'
+      : null,
+  )
   const [busy, setBusy] = useState(false)
-  const input = useRef<HTMLInputElement>(null)
+  const next = new URLSearchParams(window.location.search).get('next') === '/rehearsals' ? '/rehearsals' : undefined
+  const authHref = (path: '/login' | '/signup') => next ? `${path}?next=${next}` : path
+  const signup = mode === 'signup'
+  const recover = mode === 'recover'
+  const reset = mode === 'reset'
+  const label = { login: 'Sign in', signup: 'Create account', recover: 'Send setup link', reset: 'Save password' }[mode]
+  const heading = { login: 'Sign in to MIRROR', signup: 'Create your MIRROR account', recover: 'Set up or reset your password', reset: 'Choose a new password' }[mode]
 
   const submit = async (e: FormEvent) => {
     e.preventDefault()
-    const address = email.trim()
-    if (!address || busy) return
-    setBusy(true); setError(null)
+    if (busy) return
+    setBusy(true)
+    setError(null)
     try {
-      await authApi.requestMagicLink(address)
-      setSentTo(address)
+      if (recover) {
+        await authApi.recoverPassword(email.trim())
+        setConfirmEmail(true)
+        return
+      }
+      if (reset) {
+        await authApi.setPassword(password)
+        onAuthenticated()
+        return
+      }
+      const action = signup ? 'signup' : 'login'
+      const result = next
+        ? await authApi.authenticate(action, email.trim(), password, next)
+        : await authApi.authenticate(action, email.trim(), password)
+      if (result.confirmationRequired) {
+        setPassword('')
+        setConfirmEmail(true)
+      } else {
+        onAuthenticated()
+      }
     } catch (err) {
-      setError(messageFor(err))
+      setError(err instanceof ApiError ? err.message : 'We could not complete your request. Please try again.')
     } finally {
       setBusy(false)
     }
@@ -44,27 +65,36 @@ export default function SignIn({ googleEnabled, notice, onBack }: Props) {
   return (
     <div className="mirror-landing auth-split">
       <div className="auth-split__form"><main className="auth-card" aria-labelledby={`${id}-h`}>
-        {sentTo ? (
+        {confirmEmail ? (
           <>
             <h1 id={`${id}-h`}>Check your email</h1>
-            <p role="status">We sent a sign-in link to <strong>{sentTo}</strong>. Open it on this device to come back here.</p>
-            <button type="button" className="auth-link" onClick={() => { setSentTo(null); setTimeout(() => input.current?.focus(), 0) }}>Use a different email</button>
+            <p role="status">If we sent {recover ? 'a password setup email' : 'a confirmation email'} to <strong>{email.trim()}</strong>, open it in this browser.</p>
+            <a className="auth-link" href={authHref('/login')}>Back to sign in</a>
           </>
         ) : (
           <>
-            <h1 id={`${id}-h`}>Sign in to MIRROR</h1>
-            <p>We will email you a link. No password to remember.</p>
-            {notice && <p className="auth-error" role="alert">{notice}</p>}
-            <form onSubmit={submit} onKeyDown={e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); void submit(e as unknown as FormEvent) } }} noValidate>
-              <label htmlFor={`${id}-email`}>Email</label>
-              <input
-                id={`${id}-email`} ref={input} type="email" inputMode="email" autoComplete="email" autoFocus required
-                value={email} onChange={e => setEmail(e.target.value)} aria-invalid={error ? true : undefined} aria-describedby={error ? `${id}-err` : undefined}
-              />
-              {error && <p id={`${id}-err`} className="auth-error" role="alert">{error}</p>}
-              <button type="submit" className="auth-primary" disabled={busy || !email.trim()}>{busy ? 'Sending…' : 'Send me a link'}<kbd className="auth-kbd" aria-hidden="true">Ctrl+Enter</kbd></button>
+            <h1 id={`${id}-h`}>{heading}</h1>
+            <form onSubmit={submit}>
+              {!reset && <>
+                <label htmlFor={`${id}-email`}>Email</label>
+                <input id={`${id}-email`} type="email" autoComplete="email" autoFocus required
+                  maxLength={254} value={email} onChange={e => setEmail(e.target.value)} />
+              </>}
+              {!recover && <>
+                <label htmlFor={`${id}-password`}>Password</label>
+                <input id={`${id}-password`} type="password" autoComplete={signup || reset ? 'new-password' : 'current-password'}
+                  required minLength={signup || reset ? 8 : undefined} maxLength={72} value={password}
+                  aria-describedby={signup || reset ? `${id}-password-hint` : undefined}
+                  onChange={e => setPassword(e.target.value)} />
+                {(signup || reset) && <p id={`${id}-password-hint`}>Use at least 8 characters.</p>}
+              </>}
+              {error && <p className="auth-error" role="alert">{error}</p>}
+              <button type="submit" className="auth-primary" disabled={busy}>{busy ? 'Please wait...' : label}</button>
             </form>
-            {googleEnabled && <a className="auth-secondary" href="/auth/google">Continue with Google</a>}
+            {mode === 'login' && <a className="auth-link" href="/forgot-password">Set up or reset your password</a>}
+            {!reset && <a className="auth-link" href={authHref(mode === 'login' ? '/signup' : '/login')}>
+              {mode === 'login' ? 'New to MIRROR? Create an account' : 'Back to sign in'}
+            </a>}
           </>
         )}
         {onBack && <button type="button" className="auth-link" onClick={onBack}>Back to the start</button>}

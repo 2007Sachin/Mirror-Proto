@@ -120,10 +120,10 @@ describe('new-table mappings through the repository', () => {
 })
 
 describe('deleting', () => {
-  it('deleteAllNewData removes only this user rows from the five tables, children first', async () => {
+  it('deleteAllNewData removes only this user rows from every new table, children first', async () => {
     const { repo, calls } = repoWith()
     await repo.deleteAllNewData(U)
-    expect(calls.map(c => c.table)).toEqual(['mirror_target_gap_matches', 'mirror_resume_claims', 'mirror_answer_attempts', 'mirror_stories', 'mirror_replay_schedule'])
+    expect(calls.map(c => c.table)).toEqual(['mirror_target_gap_matches', 'mirror_resume_claims', 'mirror_answer_attempts', 'mirror_stories', 'mirror_replay_schedule', 'mirror_prep_rehearsals'])
     for (const c of calls) {
       expect(c.op).toBe('delete')
       expect(eqOf(c, 'user_id')).toBe(U)
@@ -134,7 +134,7 @@ describe('deleting', () => {
     const { repo, calls } = repoWith()
     await repo.deleteAllData(U)
     expect(calls.map(c => c.table)).toEqual([
-      'mirror_target_gap_matches', 'mirror_resume_claims', 'mirror_answer_attempts', 'mirror_stories', 'mirror_replay_schedule',
+      'mirror_target_gap_matches', 'mirror_resume_claims', 'mirror_answer_attempts', 'mirror_stories', 'mirror_replay_schedule', 'mirror_prep_rehearsals',
       'mirror_reflections', 'mirror_turns', 'mirror_interviews', 'mirror_practice_attempts', 'mirror_targets', 'mirror_profiles',
     ])
     expect(calls.some(c => c.table === 'mirror_workspaces')).toBe(false)
@@ -142,7 +142,7 @@ describe('deleting', () => {
       expect(c.op).toBe('delete')
       expect(eqOf(c, 'user_id')).toBe(U)
     }
-    for (const c of calls.slice(5)) expect(eqOf(c, 'workspace_id')).toBe(U)
+    for (const c of calls.slice(6)) expect(eqOf(c, 'workspace_id')).toBe(U)
   })
 
   it('deleteAllData stops at the first failure', async () => {
@@ -164,7 +164,7 @@ describe('export', () => {
     }
     const { repo, calls } = repoWith(undefined, rows)
     const out = await repo.exportAllData(U)
-    expect(Object.keys(out).sort()).toEqual(['answerAttempts', 'exportedAt', 'gapMatches', 'interviews', 'practiceAttempts', 'profile', 'reflections', 'replaySchedule', 'resumeClaims', 'stories', 'targets', 'turns', 'workspace', 'workspaceRow'])
+    expect(Object.keys(out).sort()).toEqual(['answerAttempts', 'exportedAt', 'gapMatches', 'interviews', 'practiceAttempts', 'prepRehearsals', 'profile', 'reflections', 'replaySchedule', 'resumeClaims', 'stories', 'targets', 'turns', 'workspace', 'workspaceRow'])
     expect(out.workspace).toBe(U)
     expect(out.workspaceRow).toEqual({ slug: U, createdAt: now })
     expect(out.profile).toBeNull()
@@ -172,10 +172,10 @@ describe('export', () => {
     expect(out.turns[0]).toMatchObject({ interviewId: 'iv1', transcriptSource: 'text' })
     expect(out.stories[0]).toMatchObject({ title: 'T', situation: '', workspaceId: U })
     expect(out.replaySchedule[0]).toMatchObject({ itemId: 'i', workspaceId: U })
-    expect(new Set(calls.map(c => c.table)).size).toBe(12)
+    expect(new Set(calls.map(c => c.table)).size).toBe(13)
     for (const c of calls) {
       expect(c.op).toBe('select')
-      expect(eqOf(c, c.table.startsWith('mirror_') && ['mirror_answer_attempts', 'mirror_stories', 'mirror_resume_claims', 'mirror_target_gap_matches', 'mirror_replay_schedule'].includes(c.table) ? 'user_id' : c.table === 'mirror_workspaces' ? 'slug' : 'workspace_id')).toBeDefined()
+      expect(eqOf(c, c.table.startsWith('mirror_') && ['mirror_answer_attempts', 'mirror_stories', 'mirror_resume_claims', 'mirror_target_gap_matches', 'mirror_replay_schedule', 'mirror_prep_rehearsals'].includes(c.table) ? 'user_id' : c.table === 'mirror_workspaces' ? 'slug' : 'workspace_id')).toBeDefined()
       expect(eqOf(c, 'user_id')).toBe(U)
     }
   })
@@ -289,5 +289,44 @@ describe('repository surface and /capabilities', () => {
     expect(await j(await makeApp({ env }).app.request('/capabilities'))).toEqual({ newData: 'server', screenLongCalls: false })
     expect(await j(await makeApp({ env: { ...env, screenDbReady: true } }).app.request('/api/capabilities'))).toEqual({ newData: 'server', screenLongCalls: true })
     expect(await j(await makeApp().app.request('/capabilities'))).toEqual({ newData: 'server', screenLongCalls: true })
+  })
+})
+
+describe('prep rehearsal repository', () => {
+  const row = {
+    id: 'ffda1280-eec5-4c90-b518-4c225cd1d411', user_id: U, role: 'Data Analyst',
+    requirement: 'Explain a project to varied audiences', question: 'Tell me about a project you explained.',
+    first_answer: 'I made some slides and told the team.', second_answer: 'I chose a chart about customer wait times and named the main decision.',
+    interview_date: '2028-10-04', created_at: '2028-09-26T09:00:00Z',
+  }
+  const input = {
+    id: row.id, requirement: row.requirement, question: row.question,
+    firstAnswer: row.first_answer, secondAnswer: row.second_answer, role: row.role,
+    interviewDate: row.interview_date,
+  }
+
+  it('persists both takes under the authenticated owner and reads a conflict only within that owner', async () => {
+    const { repo, calls } = repoWith(c => {
+      if (c.table === 'mirror_prep_rehearsals' && c.op === 'insert') return { error: { code: '23505', message: 'duplicate' } }
+      return undefined
+    }, { mirror_prep_rehearsals: [row] })
+    await expect(repo.createPrepRehearsal(U, input)).resolves.toEqual({ rehearsal: { ...input, createdAt: row.created_at }, created: false })
+    expect(rowsOf(calls[0])[0]).toEqual({
+      user_id: U, id: input.id, role: input.role, requirement: input.requirement, question: input.question,
+      first_answer: input.firstAnswer, second_answer: input.secondAnswer, interview_date: input.interviewDate,
+    })
+    expect(calls[1].op).toBe('select')
+    expect(eqOf(calls[1], 'user_id')).toBe(U)
+    expect(eqOf(calls[1], 'id')).toBe(input.id)
+  })
+
+  it('keeps account export and deletion working while an additive migration rolls out', async () => {
+    const { repo } = repoWith(c => c.table === 'mirror_prep_rehearsals'
+      ? { error: { code: 'PGRST205', message: 'not in schema cache' } }
+      : undefined)
+    await expect(repo.listPrepRehearsals(U)).rejects.toThrow('storage_not_ready')
+    await expect(repo.createPrepRehearsal(U, input)).rejects.toThrow('storage_not_ready')
+    await expect(repo.exportAllData(U)).resolves.toMatchObject({ prepRehearsals: [] })
+    await expect(repo.deleteAllData(U)).resolves.toBeUndefined()
   })
 })

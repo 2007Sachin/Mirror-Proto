@@ -18,34 +18,34 @@ beforeEach(() => {
 afterEach(() => { cleanup(); vi.unstubAllGlobals() })
 
 describe('marketing site inside the app', () => {
-  it('renders a site page at its path without leaving it', async () => {
-    window.history.replaceState(null, '', '/pricing')
-    render(<App />)
-    expect((await screen.findByRole('heading', { level: 1, name: /choose how often/i })).textContent).toBe('Choose how often you want to practice')
-    expect(window.location.pathname).toBe('/pricing')
-    expect(document.querySelector('.ms')).not.toBeNull()
-  })
-
-  it('moves between site pages with SiteLink (pushState + popstate), and back works', async () => {
-    window.history.replaceState(null, '', '/pricing')
-    render(<App />)
-    await screen.findByRole('heading', { level: 1, name: /choose how often/i })
-    fireEvent.click(screen.getAllByRole('link', { name: 'Glossary' }).at(-1)!)
-    expect(await screen.findByRole('heading', { level: 1, name: 'Practice glossary' })).toBeTruthy()
-    expect(window.location.pathname).toBe('/glossary')
-    window.history.back()
-    expect(await screen.findByRole('heading', { level: 1, name: /choose how often/i })).toBeTruthy()
-  })
-
-  it('shows the sign-in gate at /login and the new home at /', async () => {
-    window.history.replaceState(null, '', '/login')
-    const view = render(<App />)
-    expect(view.container.querySelector('.ms')).toBeNull()
-    expect(view.container.querySelector('.sidebar')).toBeNull()
-    view.unmount()
+  it('keeps the privacy page public and supports back navigation', async () => {
     window.history.replaceState(null, '', '/')
     render(<App />)
-    expect(await screen.findByRole('heading', { level: 1, name: /Practice the interview/ })).toBeTruthy()
-    expect(document.querySelector('.ms')).not.toBeNull()
+    await screen.findByRole('heading', { level: 1, name: /practise interviews for data and analytics/i })
+    fireEvent.click(screen.getByRole('link', { name: 'Privacy' }))
+    expect(await screen.findByRole('heading', { level: 1, name: 'Privacy at MIRROR' })).toBeTruthy()
+    expect(window.location.pathname).toBe('/legal/privacy')
+    window.history.back()
+    expect(await screen.findByRole('heading', { level: 1, name: /practise interviews for data and analytics/i })).toBeTruthy()
+  })
+
+  it('redirects old marketing bookmarks without showing the sign-in gate', async () => {
+    window.history.replaceState(null, '', '/kind-words')
+    render(<App />)
+    expect(await screen.findByRole('heading', { level: 1, name: /practise interviews for data and analytics/i })).toBeTruthy()
+    expect(window.location.pathname).toBe('/')
+  })
+
+  it.each([
+    ['Create account', '/signup', 'Create your MIRROR account'],
+    ['Sign in', '/login', 'Sign in to MIRROR'],
+  ])('opens the %s flow from the homepage', async (label, path, heading) => {
+    window.history.replaceState(null, '', '/')
+    render(<App />)
+    const nav = await screen.findByRole('navigation', { name: 'Main navigation' })
+    const link = [...nav.querySelectorAll('a')].find(a => a.textContent === label)!
+    fireEvent.click(link)
+    expect(await screen.findByRole('heading', { level: 1, name: heading })).toBeTruthy()
+    expect(window.location.pathname).toBe(path)
   })
 })

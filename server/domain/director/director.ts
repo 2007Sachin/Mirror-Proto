@@ -79,6 +79,10 @@ export async function nextQuestion(state: RoomState, deps: DirectorDeps = {}): P
     }
   }
 
+  const lastAnswer = state.turns.at(-1)?.answer.trim() ?? ''
+  if (/^(?:i (?:do not|don't|dont) know|i(?:'m| am) not sure|no idea)[.!\s]*$/i.test(lastAnswer)) {
+    return finish({ question: 'Can you think of a related project or describe how you would approach it?', action: 'bank', targetSkill: null, source: 'bank' })
+  }
   const best = candidates[0]
   // Only when the whole bank is spent for this user: one plain open line rather than a failure.
   return finish({ question: best?.text ?? SPENT, action: 'bank', targetSkill: best?.skill ?? null, source: 'bank' })

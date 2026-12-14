@@ -1,93 +1,113 @@
-import { useRef, type ReactNode } from 'react'
-import SiteLayout from '../SiteLayout'
-import { useSite } from '../SiteContext'
+import { useState } from 'react'
+import Rehearsal from '../../features/rehearsal/Rehearsal'
+import type { RehearsalDraft } from '../../features/rehearsal/rehearsalData'
+import { navigateSite } from '../router'
+import { ArrowRight, AudioLines, BookOpen, Braces, Crosshair, FileText, ListChecks } from 'lucide-react'
 import { MeshGradient } from '../MeshGradient'
-import { Button, Container, Eyebrow, Faq, Reveal, Section } from '../ui'
-import { CLAIMS } from '../../pages/landing/content'
-import { FAQ, HERO, PILLARS, PRIVACY, SECTIONS } from '../copy/home'
-import { EvaluationPanel, PillarArt, PrepPanel, RoomScene, RoomSteps, SideNav, StoriesPanel } from './HomeParts'
+import SiteLayout from '../SiteLayout'
+import { SiteLink } from '../router'
+import { Container } from '../ui'
+import { HOME } from '../copy/home'
+import { EvaluationPanel, RoomScene } from './HomeParts'
 import './home.css'
 
-const lines = (l: string[]) => l.map((t, i) => <span key={i}>{i > 0 && <br />}{t}</span>)
+const stepIcons = [Crosshair, AudioLines, ListChecks]
+const toolIcons = [FileText, Braces, BookOpen]
 
-/** The real app piece shown in each feature section. */
-const PANELS: Record<string, () => ReactNode> = { prep: PrepPanel, room: RoomSteps, evaluation: EvaluationPanel, stories: StoriesPanel }
+const stages = [
+  ['Understand the role', 'Bring a job description and see which skills it asks for.'],
+  ['Prepare stories', 'Use situation, task, action and result to shape examples from your experience.'],
+  ['Practise technical reasoning', 'Clarify, explain your approach, solve, check and communicate the result.'],
+  ['Simulate a round', 'Rehearse a screening call or a round based on the job.'],
+  ['Review and repeat', 'Use feedback to choose one change and try your answer again.'],
+  ['Prepare for interview day', 'Review your stories and the questions you want to ask.'],
+]
 
-export default function Home() {
-  const { onTry } = useSite()
-  const wrapRef = useRef<HTMLDivElement>(null)
-  const faq = [
-    ...FAQ.items,
-    ...FAQ.privacyItems.map(p => ({ q: p.q, a: CLAIMS[p.claim] as string })),
-  ]
-
+export default function Home({ onSave }: { onSave?: (draft: RehearsalDraft) => Promise<void> }) {
+  const [stage, setStage] = useState(0)
   return (
-    <SiteLayout title="Practice the interview before the interview">
-      {/* HERO: the interview room itself */}
-      <Section bare className="ms-hero" aria-labelledby="home-h1">
-        <div className="ms-hero__glow" aria-hidden="true"><div className="ms-hero__rays" /><div className="ms-hero__blob ms-hero__blob--a" /><div className="ms-hero__blob ms-hero__blob--b" /></div>
-        <Container className="ms-hero__inner">
-          <Reveal><h1 id="home-h1" className="ms-h1">{lines(HERO.title)}</h1></Reveal>
-          <Reveal><p className="ms-hero__sub">{lines(HERO.sub)}</p></Reveal>
-          <Reveal className="ms-hero__cta"><Button onClick={onTry}>{HERO.cta}</Button></Reveal>
-          <Reveal><RoomScene /></Reveal>
+    <SiteLayout title={HOME.title.join(' ')}>
+      <section className="ms-public-hero" aria-labelledby="public-home-title">
+        <Container className="ms-public-hero__grid">
+          <div className="ms-public-hero__copy">
+            <h1 className="ms-h1" id="public-home-title">{HOME.title[0]} <em>{HOME.title[1]}</em> {HOME.title[2]}</h1>
+            <p>{HOME.description}</p>
+            <div className="ms-public-actions">
+              <a className="ms-btn ms-btn--primary" href="#try-question">Try a practice question <ArrowRight size={16} aria-hidden="true" /></a>
+              <a href="#interview-room">See the interview room</a>
+            </div>
+          </div>
+          <div id="interview-room"><RoomScene /></div>
         </Container>
-      </Section>
+      </section>
 
-      {/* OVERVIEW: the four parts of the app */}
-      <Section id="how" aria-labelledby="home-how">
-        <h2 id="home-how" className="ms-h2-sm ms-center">{lines(PILLARS.title)}</h2>
-        <div className="ms-pillars">
-          {PILLARS.items.map(p => (
-            <Reveal key={p.id} className="ms-pillar-wrap">
-              <a className="ms-pillar" href={`#${p.id}`}>
-                <div className="ms-pillar__art" aria-hidden="true"><MeshGradient colors={p.colors} /><div className="ms-pillar__ui"><PillarArt id={p.id} /></div></div>
-                <h3>{p.name}</h3><p>{p.text}</p>
-              </a>
-            </Reveal>
-          ))}
-        </div>
-      </Section>
-
-      <div className="ms-pillars-wrapper" ref={wrapRef}>
-        <SideNav wrapRef={wrapRef} />
-        {SECTIONS.map(s => {
-          const Panel = PANELS[s.id]
-          return (
-            <Section key={s.id} id={s.id} top84 aria-labelledby={`home-${s.id}`}>
-              <div className="ms-split-head">
-                <div><Eyebrow>{s.eyebrow}</Eyebrow><h2 id={`home-${s.id}`} className="ms-h2">{lines(s.title)}</h2></div>
-                <p className="ms-split-head__p">{s.text}</p>
-              </div>
-              <Reveal className="ms-pillar-card ms-pillar-card--app">
-                <MeshGradient colors={s.colors} />
-                <Panel />
-              </Reveal>
-            </Section>
-          )
-        })}
+      <div id="try-question">
+        <Rehearsal embedded onSave={onSave ?? (async () => { navigateSite('/try') })} />
       </div>
 
-      {/* PRIVACY: bodies are the audited CLAIMS sentences, verbatim */}
-      <Section id="privacy" tone="dark" aria-labelledby="home-privacy">
-        <Eyebrow light>{PRIVACY.eyebrow}</Eyebrow>
-        <h2 id="home-privacy" className="ms-h2 ms-h2--light">{PRIVACY.title}</h2>
-        <div className="ms-dark-grid">
-          <div className="ms-dk ms-dk--badge"><div className="ms-orbit"><span>{PRIVACY.badges[0]}</span></div></div>
-          <div className="ms-dk ms-dk--wide"><h3>{PRIVACY.cards[0].h}</h3><p>{CLAIMS[PRIVACY.cards[0].claim]}</p></div>
-          <div className="ms-dk ms-dk--badge"><div className="ms-orbit ms-orbit--slow"><span>{PRIVACY.badges[1]}</span></div></div>
-          <div className="ms-dk ms-dk--wide"><h3>{PRIVACY.cards[1].h}</h3><p>{CLAIMS[PRIVACY.cards[1].claim]}</p></div>
-          <div className="ms-dk ms-dk--wide"><h3>{PRIVACY.cards[2].h}</h3><p>{CLAIMS[PRIVACY.cards[2].claim]}</p></div>
-        </div>
-      </Section>
+      <section className="ms-public-section ms-roadmap" aria-labelledby="roadmap-heading">
+        <Container>
+          <h2 className="ms-h2-sm" id="roadmap-heading">Prepare for the whole interview</h2>
+          <div className="ms-roadmap__layout">
+            <div className="ms-roadmap__steps" aria-label="Preparation stages">
+              {stages.map(([title], index) => (
+                <button key={title} type="button" aria-pressed={stage === index} onClick={() => setStage(index)}>{title}</button>
+              ))}
+            </div>
+            <div className="ms-roadmap__detail" aria-live="polite">
+              <h3>{stages[stage][0]}</h3><p>{stages[stage][1]}</p>
+              <a href="#try-question">Try a question <ArrowRight size={16} aria-hidden="true" /></a>
+            </div>
+          </div>
+        </Container>
+      </section>
 
-      {/* FAQ */}
-      <Section id="faq" noTop aria-labelledby="home-faq">
-        <div className="ms-home-faq">
-          <h2 id="home-faq" className="ms-h2-sm">{FAQ.title}</h2>
-          <Faq items={faq} />
-        </div>
-      </Section>
+      <section className="ms-public-section" id="how-it-works"  aria-labelledby="how-heading">
+        <Container>
+          <h2 className="ms-h2-sm" id="how-heading">How it works</h2>
+          <ol className="ms-public-steps">
+            {HOME.steps.map((step, index) => {
+              const Icon = stepIcons[index]
+              return <li key={step.title}><Icon size={25} aria-hidden="true" /><h3>{step.title}</h3><p>{step.detail}</p></li>
+            })}
+          </ol>
+        </Container>
+      </section>
+
+      <section className="ms-public-section ms-public-feedback" id="feedback" aria-labelledby="feedback-heading">
+        <Container>
+          <div className="ms-public-feedback__intro">
+            <h2 className="ms-h2-sm" id="feedback-heading">Know what to change next time</h2>
+            <p>{HOME.feedback}</p>
+          </div>
+          <div className="ms-public-feedback__preview">
+            <MeshGradient colors={['#d2b5ff', '#fff0d6', '#f3a8c3']} />
+            <EvaluationPanel />
+          </div>
+        </Container>
+      </section>
+
+      <section className="ms-public-section" aria-labelledby="tools-heading">
+        <Container className="ms-public-tools">
+          <h2 className="ms-h2-sm" id="tools-heading">Prepare between interviews</h2>
+          <dl>
+            {HOME.tools.map((tool, index) => {
+              const Icon = toolIcons[index]
+              return <div key={tool.title}><dt><Icon size={20} aria-hidden="true" />{tool.title}</dt><dd>{tool.detail}</dd></div>
+            })}
+          </dl>
+        </Container>
+      </section>
+
+      <section className="ms-public-section ms-public-close" aria-labelledby="start-heading">
+        <Container>
+          <h2 className="ms-h2-sm" id="start-heading">Ready to practise?</h2>
+          <div className="ms-public-actions">
+            <a className="ms-btn ms-btn--primary" href="#try-question">Try a practice question</a>
+            <SiteLink href="/login">Sign in</SiteLink>
+          </div>
+        </Container>
+      </section>
     </SiteLayout>
   )
 }

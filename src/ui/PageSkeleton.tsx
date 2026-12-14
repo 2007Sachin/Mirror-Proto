@@ -1,10 +1,11 @@
+import DotOrb from '../components/DotOrb'
 import './skeleton.css'
 
-/** Quiet placeholder bars while a page waits for its data. Use instead of empty-state or placeholder copy: it says nothing that could change. */
-export default function PageSkeleton({ label, rows = 3 }: { label: string; rows?: number }) {
+export default function PageSkeleton({ label, fullPage = false }: { label: string; fullPage?: boolean }) {
   return (
-    <div className="workspace-skeleton" role="status" aria-busy="true" aria-label={label}>
-      {Array.from({ length: rows }, (_, i) => <span key={i} />)}
+    <div className={`workspace-skeleton${fullPage ? ' workspace-skeleton--full' : ''}`} role="status" aria-busy="true" aria-label={label}>
+      <div className="workspace-skeleton__orb"><DotOrb energy={0.3} /></div>
+      <span>{label}</span>
     </div>
   )
 }

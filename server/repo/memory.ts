@@ -13,6 +13,7 @@ import type {
   StoryRow,
   CreateInterviewInput,
   InterviewRow,
+  PrepRehearsal,
   PracticeAttemptInput,
   PracticeAttemptRow,
   ProfileInput,
@@ -44,9 +45,11 @@ export function createMemoryRepository(): Repository {
   const claims = new Map<string, ResumeClaimRow[]>()
   const gapMatches = new Map<string, GapMatchRow[]>() // per workspace, all targets
   const replay = new Map<string, ReplayItemRow[]>()
+  const rehearsals = new Map<string, Map<string, PrepRehearsal>>()
+  const listPrepRehearsals = (workspace: string) => [...(rehearsals.get(workspace)?.values() ?? [])].reverse()
   const now = () => new Date().toISOString()
   const clearNew = (workspace: string) => {
-    for (const m of [answerAttempts, stories, claims, gapMatches, replay]) m.delete(workspace)
+    for (const m of [answerAttempts, stories, claims, gapMatches, replay, rehearsals]) m.delete(workspace)
   }
 
   const bucket = (slug: string): WorkspaceBucket => {
@@ -302,6 +305,20 @@ export function createMemoryRepository(): Repository {
       clearNew(workspace)
     },
 
+    async listPrepRehearsals(workspace) {
+      return listPrepRehearsals(workspace)
+    },
+
+    async createPrepRehearsal(workspace, input) {
+      const mine = rehearsals.get(workspace) ?? new Map<string, PrepRehearsal>()
+      const existing = mine.get(input.id)
+      if (existing) return { rehearsal: existing, created: false }
+      const rehearsal = { ...input, createdAt: now() }
+      mine.set(input.id, rehearsal)
+      rehearsals.set(workspace, mine)
+      return { rehearsal, created: true }
+    },
+
     async exportAllData(workspace: string): Promise<RepoExport> {
       const b = workspaces.get(workspace)
       return structuredClone({
@@ -319,6 +336,7 @@ export function createMemoryRepository(): Repository {
         resumeClaims: claims.get(workspace) ?? [],
         gapMatches: gapMatches.get(workspace) ?? [],
         replaySchedule: replay.get(workspace) ?? [],
+        prepRehearsals: listPrepRehearsals(workspace),
       })
     },
 
@@ -329,7 +347,7 @@ export function createMemoryRepository(): Repository {
         b.turns.clear()
         b.reflections.clear()
       }
-      for (const m of [profiles, targets, attempts, answerAttempts, stories, claims, gapMatches, replay] as Map<string, unknown>[]) m.delete(workspace)
+      for (const m of [profiles, targets, attempts, answerAttempts, stories, claims, gapMatches, replay, rehearsals] as Map<string, unknown>[]) m.delete(workspace)
     },
   }
 }

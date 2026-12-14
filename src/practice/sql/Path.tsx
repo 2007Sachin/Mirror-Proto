@@ -1,3 +1,4 @@
+import PageSkeleton from '../../ui/PageSkeleton'
 import { Suspense, lazy, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { levels, modules, type SqlModule } from './curriculum'
 import { scenes } from './scenes'
@@ -138,7 +139,7 @@ export default function Path({ mod, stats, days = [], loaded, onAttempt, renderD
             />
           ) : <JourneyMap state={journey} onOpenNode={onNode} onContinue={() => journey.current && onNode(journey.current)} />)
           : tab === 'mock' ? (
-            <Suspense fallback={<p className="pr-note" role="status">Getting the mock test ready…</p>}>
+            <Suspense fallback={<PageSkeleton label="Getting the mock test ready…" />}>
               <MockTest problems={problems} concepts={concepts} solved={solved} onAttempt={onAttempt} openModule={setOpenId} onLive={setMockLive} onBack={() => pick('journey')} initialPreset={preset}
                 moduleOf={id => { const x = shown.find(y => y.problemIds.includes(id)); return x && { id: x.id, title: x.title } }} />
             </Suspense>

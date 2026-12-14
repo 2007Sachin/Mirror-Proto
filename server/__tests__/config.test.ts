@@ -13,7 +13,6 @@ describe('server/config', () => {
     vi.stubEnv('SUPABASE_ANON_KEY', '')
     vi.stubEnv('SITE_URL', '')
     vi.stubEnv('DEMO_MODE', '')
-    vi.stubEnv('AUTH_GOOGLE', '')
     vi.stubEnv('NVIDIA_NIM_API_KEY', '')
     vi.stubEnv('NIM_API_KEY', '')
     vi.stubEnv('SARVAM_API_KEY', '')
@@ -76,13 +75,12 @@ describe('server/config', () => {
     expect(second.isSupabaseConfigured(second.env)).toBe(true)
   })
 
-  it('reads SITE_URL, DEMO_MODE and AUTH_GOOGLE', async () => {
+  it('reads SITE_URL and DEMO_MODE', async () => {
     vi.stubEnv('SITE_URL', 'http://mirror.example/')
     vi.stubEnv('DEMO_MODE', '1')
-    vi.stubEnv('AUTH_GOOGLE', '1')
     vi.resetModules()
     const { env } = await import('../config.js')
-    expect(env).toMatchObject({ siteUrl: 'http://mirror.example', demoMode: true, authGoogle: true })
+    expect(env).toMatchObject({ siteUrl: 'http://mirror.example', demoMode: true })
   })
 
   it('a malformed NVIDIA_NIM_BASE_URL fails startup naming the key, not the value', async () => {

@@ -2,7 +2,6 @@ import { Suspense, useEffect, useRef, useState } from 'react'
 import PageSkeleton from './ui/PageSkeleton'
 import { api, authApi, ApiError, type Profile, type Reflection } from './lib/api'
 import type { OrbState } from './components/LiveOrb'
-import Landing from './pages/Landing'
 import FirstInterview from './pages/FirstInterview'
 import Overview from './pages/Overview'
 import Today from './pages/Today'
@@ -20,13 +19,17 @@ import * as data from './lib/data'
 import { KEEP_ON_SIGN_OUT, clearBrowserKeys } from './features/privacy/dataTools'
 import { useSession } from './features/auth/useSession'
 import AuthGate from './features/auth/AuthGate'
+import SignIn from './features/auth/SignIn'
 import AccountMenu from './features/auth/AccountMenu'
 import './styles/app-shell.css'
 import { useScreenClock } from './features/screen/countdown'
 import { ScreenDebriefPage } from './features/screen/ScreenDebrief'
 import { createScreen } from './lib/screenApi'
-import { matchSite, SITE_HOME_LIVE } from './site/router'
-import { SiteProvider } from './site/SiteContext'
+import { matchSite, navigateSite, retiredSiteDestination } from './site/router'
+import SiteLayout from './site/SiteLayout'
+import Rehearsal from './features/rehearsal/Rehearsal'
+import SavedRehearsals from './features/rehearsal/SavedRehearsals'
+import { rehearsalApi, stageRehearsal, type RehearsalDraft } from './features/rehearsal/rehearsalData'
 import {
   BookMarked, BookOpen, ClipboardList,
   Circle, Home as HomeIcon,
@@ -35,7 +38,7 @@ import {
   X,
 } from 'lucide-react'
 
-type View = 'home' | 'firstInterview' | 'workspace' | 'targets' | 'practice' | 'interview' | 'reports' | 'report' | 'stories' | 'prep' | 'screen' | 'profile' | 'settings' | 'privacy'
+type View = 'home' | 'firstInterview' | 'workspace' | 'targets' | 'practice' | 'interview' | 'reports' | 'report' | 'stories' | 'prep' | 'screen' | 'profile' | 'settings' | 'privacy' | 'rehearsals'
 type Answer = { question: string; answer: string }
 type FlowState = 'not_completed' | 'session_lost' | 'idle' | 'starting' | 'saving' | 'waiting_nim' | 'generating_reflection' | 'provider_unavailable' | 'retryable_failure' | 'validation_failure'
 
@@ -83,12 +86,12 @@ function Brand({ onClick }: { onClick: () => void }) {
 // Pages that can be opened straight from the address bar. Interview, report and screen need a live session id, so they open the dashboard.
 const URL_VIEWS: Record<string, View> = {
   '': 'home', workspace: 'workspace', targets: 'targets', practice: 'practice', reports: 'reports',
-  stories: 'stories', prep: 'prep', profile: 'profile', settings: 'settings', privacy: 'privacy', firstInterview: 'firstInterview',
+  stories: 'stories', prep: 'prep', rehearsals: 'rehearsals', profile: 'profile', settings: 'settings', privacy: 'privacy', firstInterview: 'firstInterview',
 }
 function viewFromPath(pathname: string): View {
   const key = pathname.replace(/^\/+|\/+$/g, '')
   if (key in URL_VIEWS) return URL_VIEWS[key]
-  if (matchSite(pathname)) return 'home' // a marketing page (src/site); App renders it before any view logic
+  if (matchSite(pathname) || retiredSiteDestination(pathname)) return 'home'
   return key ? 'workspace' : 'home'
 }
 
@@ -109,6 +112,7 @@ export default function App() {
       window.location.assign('/')
     }
   }
+  const [rehearsalInitial, setRehearsalInitial] = useState<Pick<RehearsalDraft, 'role' | 'interviewDate'>>()
   const [targetId, setTargetId] = useState<string | null>(null)
   const [role, setRole] = useState('')
   const [profile, setProfile] = useState<Profile | null>(null)
@@ -127,6 +131,7 @@ const viewToUrl = (view: View): string => {
     'report': 'report',
     'stories': 'stories',
     'prep': 'prep',
+    'rehearsals': 'rehearsals',
     'profile': 'profile',
     'settings': 'settings',
     'privacy': 'privacy',
@@ -139,10 +144,11 @@ const viewToUrl = (view: View): string => {
 useEffect(() => {
   const handler = (e: PopStateEvent) => {
     setView(e.state && e.state.mirrorView !== undefined ? e.state.mirrorView as View : viewFromPath(window.location.pathname))
+    setTargetId(e.state?.targetId ?? null)
   }
   window.addEventListener('popstate', handler)
   return () => window.removeEventListener('popstate', handler)
-}, [view])
+}, [])
 
 // Ensure we also sync on beforeunload
 useEffect(() => {
@@ -220,7 +226,7 @@ useEffect(() => {
   const openStories = (question?: string) => { setStoryQuestion(question ?? null); go('stories') }
   const addStory = (theme: string | null) => { setStoryTheme(theme ?? ''); go('stories') }
   // A finished screening call goes to its debrief instead of the plain notes page.
-  const go = (next: View, replace = false) => {
+  const go = (next: View, replace = false, jobId: string | null = null) => {
     const isReportToScreen = next === 'report' && screenRef.current
     setView(isReportToScreen ? 'screen' : next)
     setScreen(c => (next === 'interview' || next === 'report' ? c : null))
@@ -229,8 +235,16 @@ useEffect(() => {
     // Sync view to URL
     const url = viewToUrl(isReportToScreen ? 'screen' : next)
     const newUrl = url ? `/${url}` : '/'
-    window.history[replace ? 'replaceState' : 'pushState']({ mirrorView: isReportToScreen ? 'screen' : next }, '', newUrl)
+    window.history[replace ? 'replaceState' : 'pushState']({ mirrorView: isReportToScreen ? 'screen' : next, targetId: jobId, canGoBack: !replace || window.history.state?.canGoBack }, '', newUrl)
     localStorage.setItem('mirror:view-sync', JSON.stringify(view))
+  }
+  const openJob = (id: string | null) => {
+    setTargetId(id)
+    window.history.pushState({ mirrorView: view, targetId: id, canGoBack: true }, '', window.location.href)
+  }
+  const goBack = () => {
+    if (window.history.state?.canGoBack) window.history.back()
+    else go('workspace')
   }
   const notify = (message: string) => { setToast(message); window.setTimeout(() => setToast(''), 2600) }
   const startInterview = async (roleName = role, openingQuestion?: string, voiceOn = voiceMode, fromTargetId?: string) => {
@@ -270,7 +284,7 @@ useEffect(() => {
   const submitAnswer = async () => {
     if (busy) return
     if (!sessionId) { setFlowState('retryable_failure'); notify('Start an interview before sending an answer.'); return }
-    if (answer.trim().length < 20) { notify('Add a little more detail so MIRROR has something real to work with.'); return }
+    if (!answer.trim()) { notify('Enter an answer to continue.'); return }
     const trimmed = answer.trim()
     const currentIndex = questionIndex
     setBusy(true)
@@ -348,6 +362,13 @@ useEffect(() => {
     go('workspace')
     notify('Saved. You can pick this up from Today.')
   }
+  const previousView = useRef(view)
+  useEffect(() => {
+    if (previousView.current === 'interview' && view !== 'interview') {
+      stopVoice(); setVoiceMode(false); setOrbState('idle')
+    }
+    previousView.current = view
+  }, [view])
   /** Leave now; the server is told in the background so a slow network never holds the screen. */
   const endSession = () => {
     const id = sessionId
@@ -455,7 +476,7 @@ useEffect(() => {
     api.getProfile()
       .then(p => {
         if (profileFresh.current) return
-        setProfile(p); setProfileStatus('ready'); setRole(p.role); setVoiceMode(p.mode === 'voice')
+        setProfile(p); setRole(p.role); setVoiceMode(p.mode === 'voice')
         setProfileStatus('ready')
         setView(v => (v === 'firstInterview' ? 'workspace' : v)) // clicked Start before this arrived
       })
@@ -490,11 +511,18 @@ useEffect(() => {
   }, [])
   const sitePath = window.location.pathname
   const siteRoute = matchSite(sitePath)
-  const isAuthRoute = siteRoute?.id === 'login' || siteRoute?.id === 'signup'
+  const retiredDestination = retiredSiteDestination(sitePath)
   useEffect(() => {
-    if (authed && isAuthRoute) go('workspace', true)
+    if (retiredDestination) navigateSite(retiredDestination, true)
+  }, [retiredDestination])
+  const recoverPassword = sitePath === '/forgot-password'
+  const resetPassword = sitePath === '/reset-password'
+  const returnToRehearsals = new URLSearchParams(window.location.search).get('next') === '/rehearsals'
+  const isAuthRoute = siteRoute?.id === 'login' || siteRoute?.id === 'signup' || recoverPassword
+  useEffect(() => {
+    if (authed && isAuthRoute) go(returnToRehearsals ? 'prep' : 'workspace', true)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [authed, isAuthRoute])
+  }, [authed, isAuthRoute, returnToRehearsals])
 
   useEffect(() => {
     if (!authed) return
@@ -534,27 +562,45 @@ useEffect(() => {
       .catch(err => setFlowState(classifyApiError(err)))
   }, [view, sessionId])
 
+  if (resetPassword) {
+    return <AuthGate session={session} mode="recover" onAuthenticated={session.refresh}>
+      <SignIn mode="reset" onAuthenticated={() => go('workspace', true)} />
+    </AuthGate>
+  }
   if (isAuthRoute) {
     if (authed) return null // the effect above is sending them to the workspace
-    return <AuthGate session={session} notice={null} onBack={() => go('home')}><></></AuthGate>
+    return <AuthGate session={session} mode={recoverPassword ? 'recover' : siteRoute?.id === 'signup' ? 'signup' : 'login'} onAuthenticated={session.refresh} onBack={() => returnToRehearsals ? navigateSite('/try') : go('home')}><></></AuthGate>
   }
-  // `/` keeps the existing Landing until SITE_HOME_LIVE is flipped (src/site/router.tsx); signed-in visitors always keep it.
-  if (siteRoute?.Component && !(siteRoute.id === 'home' && !SITE_HOME_LIVE)) {
-    const Page = siteRoute.Component
+  const saveRehearsal = async (draft: RehearsalDraft) => {
+    if (authed) {
+      await rehearsalApi.save(draft)
+      go('prep')
+      return
+    }
+    if (session.status === 'loading') throw new Error('MIRROR is still checking your account. Try again in a moment.')
+    stageRehearsal(draft)
+    navigateSite('/signup?next=/rehearsals')
+  }
+  if (retiredDestination) return <PageSkeleton label="Loading the page" fullPage />
+  if (siteRoute?.id === 'try') {
     return (
-      <SiteProvider value={{ onTry: () => go(profileStatus === 'none' ? 'firstInterview' : 'workspace') }}>
-        <Suspense fallback={<div role="status" aria-label="Loading the page" style={{ minHeight: '100vh' }} />}>
-          <Page key={sitePath} params={siteRoute.params} />
-        </Suspense>
-      </SiteProvider>
+      <SiteLayout title="Try an interview question">
+        <button type="button" className="m-btn m-btn--quiet" onClick={() => authed ? go('prep') : go('home')}>Back to {authed ? 'interview prep' : 'home'}</button>
+        <Rehearsal initial={rehearsalInitial} onSave={saveRehearsal} />
+      </SiteLayout>
     )
   }
-
-  if (view === 'home') return <Landing onTry={() => go(profileStatus === 'none' ? 'firstInterview' : 'workspace')} />
+  if (siteRoute?.Component) {
+    if (siteRoute.id === 'home') {
+      const Home = siteRoute.Component
+      return <Suspense fallback={<PageSkeleton label="Loading the page" fullPage />}><Home onSave={saveRehearsal} /></Suspense>
+    }
+    const Page = siteRoute.Component
+    return <Suspense fallback={<PageSkeleton label="Loading the page" fullPage />}><Page key={sitePath} /></Suspense>
+  }
 
   if (!authed) {
-    const failed = new URLSearchParams(window.location.search).get('auth') === 'failed'
-    return <AuthGate session={session} notice={failed ? 'That link did not work. Please ask for a new one.' : null} onBack={() => go('home')}><></></AuthGate>
+    return <AuthGate session={session} onAuthenticated={session.refresh} onBack={() => go('home')}><></></AuthGate>
   }
 
   if (view === 'firstInterview') {
@@ -583,6 +629,7 @@ useEffect(() => {
         flowText={flowLabel(flowState)}
         canRetry={flowState === 'provider_unavailable' || flowState === 'retryable_failure' || flowState === 'waiting_nim'}
         startsTyping={!voiceMode}
+        calmMotion={calmMotion}
         onStartNew={flowState === 'session_lost' ? startNewAfterLoss : undefined}
         waiting={flowState === 'waiting_nim'}
         busy={busy}
@@ -610,11 +657,11 @@ useEffect(() => {
     { id: 'prep', label: 'Interview Prep', icon: ClipboardList },
   ]
   return <div className={`app workspace-app ${calmMotion ? 'reduce-motion' : ''} ${navCollapsed ? 'shell-collapsed' : ''}`}><div className="ambient ambient--two" />
-    <aside id="app-sidebar" className={`sidebar ${mobileNav ? 'sidebar--open' : ''}`}><div className="sidebar-top"><Brand onClick={() => go('home')} /><button type="button" className="shell-collapse" aria-expanded={!navCollapsed} aria-controls="app-sidebar" aria-label={navCollapsed ? 'Expand sidebar' : 'Collapse sidebar'} onClick={toggleNav}>{navCollapsed ? <PanelLeftOpen size={16} /> : <PanelLeftClose size={16} />}</button><button className="mobile-close" onClick={() => setMobileNav(false)}><X /></button></div><nav>{navItems.map(item => <button key={item.id} className={view === item.id || (view === 'report' && item.id === 'reports') || (view === 'targets' && item.id === 'prep') ? 'active' : ''} onClick={() => { if (item.id === 'prep') setTargetId(null); go(item.id) }}><item.icon size={18} /><span className="nav-label">{item.label}</span></button>)}</nav><div className="sidebar-bottom"><button onClick={() => go('settings')} className={view === 'settings' ? 'active' : ''}><Settings size={18} /><span className="nav-label">Settings</span></button><button className="demo-profile" onClick={() => go('profile')}>{session.status === 'signedIn'
+    <aside id="app-sidebar" className={`sidebar ${mobileNav ? 'sidebar--open' : ''}`}><div className="sidebar-top"><Brand onClick={() => go('home')} /><button type="button" className="shell-collapse" aria-expanded={!navCollapsed} aria-controls="app-sidebar" aria-label={navCollapsed ? 'Expand sidebar' : 'Collapse sidebar'} onClick={toggleNav}>{navCollapsed ? <PanelLeftOpen size={16} /> : <PanelLeftClose size={16} />}</button><button className="mobile-close" aria-label="Close navigation" onClick={() => setMobileNav(false)}><X /></button></div><nav>{navItems.map(item => <button key={item.id} className={view === item.id || (view === 'report' && item.id === 'reports') || ((view === 'targets' || view === 'rehearsals') && item.id === 'prep') ? 'active' : ''} onClick={() => { if (item.id === 'prep') setTargetId(null); go(item.id) }}><item.icon size={18} /><span className="nav-label">{item.label}</span></button>)}</nav><div className="sidebar-bottom"><button onClick={() => go('settings')} className={view === 'settings' ? 'active' : ''}><Settings size={18} /><span className="nav-label">Settings</span></button><button className="demo-profile" onClick={() => go('profile')}>{session.status === 'signedIn'
       ? <><span>{(session.user.email ?? '?').charAt(0).toUpperCase()}</span><div className="nav-label"><b>{session.user.email ?? 'Your account'}</b><small>Account</small></div></>
       : <><span>D</span><div className="nav-label"><b>Demo account</b><small>Not saved to an account</small></div></>}</button></div></aside>
     {mobileNav && <button className="nav-scrim" aria-label="Close navigation" onClick={() => setMobileNav(false)} />}
-    <main className="workspace-main"><header className="workspace-header"><button className="mobile-menu" onClick={() => setMobileNav(true)}><Menu size={21} /></button><div /><div className="header-actions">{session.status === 'demo' && <span className="demo-badge"><Circle size={7} fill="currentColor" /> DEMO</span>}<AccountMenu email={session.status === 'signedIn' ? session.user.email : null} onSignOut={() => void signOut()} /></div></header>
+    <main className="workspace-main"><header className="workspace-header"><button className="mobile-menu" aria-label="Open navigation" aria-expanded={mobileNav} aria-controls="app-sidebar" onClick={() => setMobileNav(true)}><Menu size={21} /></button><button type="button" className="m-btn m-btn--quiet" onClick={goBack}>Back</button><div className="header-actions">{session.status === 'demo' && <span className="demo-badge"><Circle size={7} fill="currentColor" /> DEMO</span>}<AccountMenu email={session.status === 'signedIn' ? session.user.email : null} onSignOut={() => void signOut()} /></div></header>
       {view === 'workspace' && (profileStatus === 'loading' || profileStatus === 'none') && <PageSkeleton label="Loading your workspace" />}
       {view === 'workspace' && profileStatus === 'error' && <div className="workspace-error" role="alert"><p>We could not load your profile.</p><button className="m-btn" onClick={() => { setProfileStatus('loading'); loadProfile() }}>Try again</button></div>}
       {view === 'workspace' && profileStatus === 'ready' && (TODAY_V1
@@ -630,22 +677,26 @@ useEffect(() => {
           onSayItAgain={id => { setSessionId(id); go('report') }}
           onOpenItem={id => { setPracticeItem(id); go('practice') }}
           onOpenReplays={id => { setPracticeItem(id); go('practice') }}
-          onOpenTarget={id => { setTargetId(id); go('targets') }}
-          onAddTarget={() => { setTargetId('new'); go('targets') }}
+          onOpenTarget={id => { setTargetId(id); go('targets', false, id) }}
+          onAddTarget={() => { setTargetId('new'); go('targets', false, 'new') }}
           onFirstInterview={() => go('firstInterview')}
         />)}
       {view === 'screen' && sessionId && <ScreenDebriefPage interviewId={sessionId} onDone={() => { setScreen(null); go('workspace') }} />}
       {view === 'practice' && <Practice initialItemId={practiceItem} onInitialConsumed={() => setPracticeItem(null)} />}
       {view === 'profile' && <Account session={session} role={role} onSettings={() => go('settings')} />}
       {(view === 'reports' || view === 'report') && <Sessions openId={view === 'report' ? sessionId : null} refreshKey={reflection?.interviewId} onPractise={() => void startInterview()} onSaveStory={turn => void saveStoryFromAnswer({ question: turn.question, answer: turn.answer, sourceInterviewId: sessionId, sourceTurnId: turn.id }).then(() => notify('Saved to your stories.')).catch(() => notify('Could not save that story just now.'))} />}
-      {(view === 'prep' || view === 'targets') && (
+      {(view === 'prep' || view === 'targets' || view === 'rehearsals') && (<>
         <InterviewPrep
           onStart={(r, q, speak) => { setVoiceMode(speak); void startInterview(r, q, speak) }}
-          jobId={targetId} onOpenJob={setTargetId}
+          jobId={targetId} onOpenJob={openJob}
           onPractise={(r, o) => { if (o?.speak !== undefined) setVoiceMode(o.speak); void startInterview(r, o?.question, o?.speak ?? voiceMode, o?.targetId) }}
-          onPractiseProbe={q => void startInterview(role, q)} onScreen={id => void startScreening(id)} onAddStory={theme => addStory(theme)}
+          onPractiseProbe={q => void startInterview(role, q)} onScreen={id => void startScreening(id)} onAddStory={theme => addStory(theme)} onOpenPractice={() => { setPracticeItem(null); go('practice') }} onOpenSessions={() => go('reports')}
         />
-      )}
+        {!targetId && <SavedRehearsals
+          email={session.status === 'signedIn' ? session.user.email : null}
+          onStart={initial => { setRehearsalInitial(initial); navigateSite('/try') }}
+        />}
+      </>)}
       {view === 'stories' && <Stories initialQuestion={storyQuestion} initialTheme={storyTheme} onInitialConsumed={() => { setStoryQuestion(null); setStoryTheme(null) }} />}
       {view === 'settings' && <SettingsPage voiceSpeed={voiceSpeed} setVoiceSpeed={setVoiceSpeed} language={language} setLanguage={setLanguage} calmMotion={calmMotion} setCalmMotion={setCalmMotion} notify={notify} onResetDemo={resetDemo} onOpenPrivacy={() => go('privacy')} onDeleted={afterDataDeleted} />}
       {view === 'privacy' && <Privacy onBack={() => go('settings')} onOpenSettings={() => go('settings')} />}

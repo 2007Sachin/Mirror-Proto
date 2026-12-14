@@ -17,7 +17,6 @@ const envSchema = z
     NODE_ENV: z.string().optional(),
     TRUST_PROXY: z.string().optional(),
     VOICE_LOCAL_ONLY: z.string().optional(),
-    AUTH_GOOGLE: z.string().optional(),
     SUPABASE_SECRET_KEY: z.string().optional(),
     SUPABASE_SERVICE_ROLE_KEY: z.string().optional(),
     NVIDIA_NIM_BASE_URL: z.string().optional(),
@@ -84,7 +83,6 @@ const envSchema = z
       voiceLocalOnly: present(env.VOICE_LOCAL_ONLY) === '1',
       /** DEMO_MODE=1: one fixed 'dev' user and no sign-in. Never for production. */
       demoMode: present(env.DEMO_MODE) === '1',
-      authGoogle: present(env.AUTH_GOOGLE) === '1',
       nimBaseUrl: nimBaseUrl.toString().replace(/\/$/, ''),
       nimApiKey,
       nimModel,

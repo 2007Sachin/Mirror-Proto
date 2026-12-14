@@ -30,7 +30,7 @@ flowchart LR
 - SQL practice built as a guided, game-style journey: animated lessons, about 440 write-a-query questions, 68 concept questions and timed mock tests, run in the browser with `sql.js`.
 - Text interviews persist through a Hono API; voice uses Sarvam speech when a key is configured.
 
-**Honest status:** the product runs in a demo workspace without real accounts, and real-microphone voice testing is still pending. Section 14 of the PRD lists what has been checked in a browser and the known gaps.
+**Honest status:** the product supports a demo workspace. In Supabase mode, create an account at `/signup` and sign in at `/login` with your email and password. Real-microphone voice testing is still pending. Section 14 of the PRD lists what has been checked in a browser and the known gaps.
 
 ## Tech stack
 

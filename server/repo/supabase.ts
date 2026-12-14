@@ -29,6 +29,7 @@ import type {
   GapMatchRow,
   InterviewKind,
   InterviewRow,
+  PrepRehearsal,
   PracticeAttemptInput,
   PracticeAttemptRow,
   ProfileInput,
@@ -67,6 +68,7 @@ export const NEW_TABLES = {
   resumeClaims: 'mirror_resume_claims',
   gapMatches: 'mirror_target_gap_matches',
   replaySchedule: 'mirror_replay_schedule',
+  prepRehearsals: 'mirror_prep_rehearsals',
 } as const
 
 export class PersistenceError extends Error {
@@ -102,6 +104,19 @@ function many<T>(res: { data: T[] | null; error: DbError | null }, action: strin
 }
 
 const json = (v: unknown): Json => v as Json
+
+function toPrepRehearsal(row: Row<'mirror_prep_rehearsals'>): PrepRehearsal {
+  return {
+    id: row.id,
+    requirement: row.requirement,
+    question: row.question,
+    firstAnswer: row.first_answer,
+    secondAnswer: row.second_answer,
+    interviewDate: row.interview_date,
+    role: row.role,
+    createdAt: row.created_at,
+  }
+}
 
 function toInterviewRow(r: Row<'mirror_interviews'>): InterviewRow {
   return {
@@ -267,12 +282,29 @@ export function createUserRepository(client: Db, userId: string, opts: { screenD
     for (const [name, run] of steps) throwIf((await run()).error, `delete ${name}`)
   }
 
+  // shortcut: tolerate an unapplied additive migration in account-wide operations,
+  // remove this compatibility path after all environments have migrated.
+  const missingRehearsalTable = (error: DbError | null) => error?.code === 'PGRST205' || error?.code === '42P01'
+
+  async function listPrepRehearsals(allowMissing = false): Promise<PrepRehearsal[]> {
+    const result = await client.from(NEW_TABLES.prepRehearsals).select().eq('user_id', userId).order('created_at', { ascending: false })
+    if (missingRehearsalTable(result.error)) {
+      if (allowMissing) return []
+      throw new PersistenceError('storage_not_ready')
+    }
+    return many(result, 'list prep rehearsals').map(toPrepRehearsal)
+  }
+
   const newDataSteps = (): [string, () => PromiseLike<{ error: DbError | null }>][] => [
     ['gap matches', () => client.from(NEW_TABLES.gapMatches).delete().eq('user_id', userId)],
     ['resume claims', () => client.from(NEW_TABLES.resumeClaims).delete().eq('user_id', userId)],
     ['answer attempts', () => client.from(NEW_TABLES.answerAttempts).delete().eq('user_id', userId)],
     ['stories', () => client.from(NEW_TABLES.stories).delete().eq('user_id', userId)],
     ['replay schedule', () => client.from(NEW_TABLES.replaySchedule).delete().eq('user_id', userId)],
+    ['prep rehearsals', async () => {
+      const { error } = await client.from(NEW_TABLES.prepRehearsals).delete().eq('user_id', userId)
+      return { error: missingRehearsalTable(error) ? null : error }
+    }],
   ]
 
   return {
@@ -672,9 +704,32 @@ export function createUserRepository(client: Db, userId: string, opts: { screenD
       await deleteSteps(newDataSteps())
     },
 
+    async listPrepRehearsals() {
+      return listPrepRehearsals()
+    },
+
+    async createPrepRehearsal(_workspace, input) {
+      const result = await client.from(NEW_TABLES.prepRehearsals).insert({
+        user_id: userId,
+        id: input.id,
+        requirement: input.requirement,
+        question: input.question,
+        first_answer: input.firstAnswer,
+        second_answer: input.secondAnswer,
+        interview_date: input.interviewDate,
+        role: input.role,
+      }).select().single()
+      if (missingRehearsalTable(result.error)) throw new PersistenceError('storage_not_ready')
+      if (result.error?.code === '23505') {
+        const existing = await client.from(NEW_TABLES.prepRehearsals).select().eq('user_id', userId).eq('id', input.id).single()
+        return { rehearsal: toPrepRehearsal(one(existing, 'read saved prep rehearsal')), created: false }
+      }
+      return { rehearsal: toPrepRehearsal(one(result, 'save prep rehearsal')), created: true }
+    },
+
     async exportAllData(workspace: string): Promise<RepoExport> {
       const mine = <T extends { eq(c: string, v: string): T }>(q: T): T => q.eq('workspace_id', workspace).eq('user_id', userId)
-      const [workspaceRes, profile, turns, reflections, targets, practice, answers, stories, claims, matches, replay] = await Promise.all([
+      const [workspaceRes, profile, turns, reflections, targets, practice, answers, stories, claims, matches, replay, prepRehearsals] = await Promise.all([
         client.from(PHASE1_TABLES.workspaces).select().eq('slug', workspace).eq('user_id', userId).maybeSingle(),
         mine(client.from(PHASE1_TABLES.profiles).select()).maybeSingle(),
         mine(client.from(PHASE1_TABLES.turns).select()).order('created_at', { ascending: true }),
@@ -686,6 +741,7 @@ export function createUserRepository(client: Db, userId: string, opts: { screenD
         claimRows(),
         client.from(NEW_TABLES.gapMatches).select().eq('user_id', userId).order('created_at', { ascending: true }),
         client.from(NEW_TABLES.replaySchedule).select().eq('user_id', userId).order('due_at', { ascending: true }),
+        listPrepRehearsals(true),
       ])
       const interviews = await listInterviewsAll(workspace)
       const profileRow = maybe(profile, 'export profile')
@@ -705,6 +761,7 @@ export function createUserRepository(client: Db, userId: string, opts: { screenD
         resumeClaims: claims.map(r => claimFromRow(userId, r)),
         gapMatches: await gapMatchesFor(many(matches, 'export gap matches')),
         replaySchedule: many(replay, 'export replay schedule').map(r => replayFromRow(userId, r)),
+        prepRehearsals,
       }
     },
 

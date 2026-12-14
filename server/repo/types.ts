@@ -273,6 +273,20 @@ export interface ReplayItemRow extends ReplayItemInput {
   updatedAt: string
 }
 
+export interface PrepRehearsalInput {
+  id: string
+  requirement: string
+  question: string
+  firstAnswer: string
+  secondAnswer: string
+  interviewDate: string
+  role: string
+}
+
+export interface PrepRehearsal extends PrepRehearsalInput {
+  createdAt: string
+}
+
 /** Everything stored for one user; what the export returns. */
 export interface RepoExport {
   exportedAt: string
@@ -290,6 +304,7 @@ export interface RepoExport {
   resumeClaims: ResumeClaimRow[]
   gapMatches: GapMatchRow[]
   replaySchedule: ReplayItemRow[]
+  prepRehearsals: PrepRehearsal[]
 }
 
 export interface Repository {
@@ -341,6 +356,8 @@ export interface Repository {
   deleteReplayItem(workspace: string, itemId: string): Promise<void>
   /** Clears every store above for the workspace (reset). */
   deleteAllNewData(workspace: string): Promise<void>
+  listPrepRehearsals(workspace: string): Promise<PrepRehearsal[]>
+  createPrepRehearsal(workspace: string, input: PrepRehearsalInput): Promise<{ rehearsal: PrepRehearsal; created: boolean }>
   /** Every row of this workspace, for the user's data export. */
   exportAllData(workspace: string): Promise<RepoExport>
   /** Removes everything of this workspace except the workspace row itself. */

@@ -79,17 +79,41 @@ describe('URL routing', () => {
     await waitFor(() => expect(active(container)).toBe('Practice'))
   })
 
+  it('returns to the previous workspace page using the visible back button', async () => {
+    session.current = signedIn
+    window.history.replaceState(null, '', '/workspace')
+    const { container } = render(<App />)
+    await waitFor(() => expect(active(container)).toBe('Briefing'))
+    fireEvent.click(screen.getByRole('button', { name: 'Practice' }))
+    await waitFor(() => expect(active(container)).toBe('Practice'))
+    fireEvent.click(screen.getByRole('button', { name: 'Back' }))
+    await waitFor(() => expect(active(container)).toBe('Briefing'))
+  })
+
+  it('keeps saved answer practice inside Interview Prep, including old links', async () => {
+    session.current = signedIn
+    window.history.replaceState(null, '', '/rehearsals')
+    const { container } = render(<App />)
+    await waitFor(() => expect(active(container)).toBe('Interview Prep'))
+    expect(screen.getByRole('heading', { name: 'Improve one answer' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Practise one answer' })).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Interview rehearsal' })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Practise one answer' }))
+    await waitFor(() => expect(window.location.pathname).toBe('/try'))
+    expect(screen.getByRole('button', { name: 'Back to interview prep' })).toBeTruthy()
+  })
+
   it('keeps the website at / for a signed-in user too', async () => {
     session.current = signedIn
     render(<App />)
-    expect((await screen.findByRole('heading', { level: 1 })).textContent).toContain('Practice the interview')
+    expect((await screen.findByRole('heading', { level: 1 })).textContent).toContain('Practise interviews for data and analytics roles')
     expect(window.location.pathname).toBe('/')
   })
 
   it('shows the new marketing home at / to a signed-out visitor', async () => {
     session.current = signedOut
     render(<App />)
-    expect((await screen.findByRole('heading', { level: 1 })).textContent).toContain('Practice the interview')
+    expect((await screen.findByRole('heading', { level: 1 })).textContent).toContain('Practise interviews for data and analytics roles')
     expect(window.location.pathname).toBe('/')
   })
 

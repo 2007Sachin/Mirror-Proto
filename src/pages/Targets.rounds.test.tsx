@@ -21,7 +21,7 @@ const target: Target = {
 }
 
 vi.mock('../lib/api', () => ({ api: { getTarget: async () => target, deleteTarget: async () => undefined } }))
-vi.mock('../lib/data', () => ({ stories: { list: async () => [] } }))
+vi.mock('../lib/data', () => ({ userKey: (key: string) => `test.${key}`, stories: { list: async () => [] } }))
 vi.mock('../features/match/MatchSection', () => ({ default: () => null }))
 const none = { matches: [] as unknown[], claims: [], probes: [], source: 'fallback', aiAttempted: false, hasResume: false }
 const match = vi.hoisted(() => ({ current: null as unknown }))
@@ -34,7 +34,7 @@ afterEach(cleanup)
 
 const open = async (onPractise = vi.fn(), onScreen = vi.fn()) => {
   render(<Targets openId="t1" onOpen={() => {}} onPractise={onPractise} onScreen={onScreen} />)
-  fireEvent.click(await screen.findByRole('button', { name: 'Prepare' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Simulate a round' }))
   return { onPractise, onScreen }
 }
 const card = (name: string) => screen.getByRole('heading', { name }).closest('article') as HTMLElement

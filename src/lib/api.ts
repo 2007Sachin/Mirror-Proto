@@ -192,7 +192,10 @@ export const authApi = {
       throw e
     }
   },
-  requestMagicLink: (email: string) => request<{ ok: true }>('/auth/magic-link', { method: 'POST', body: JSON.stringify({ email }) }),
+  authenticate: (action: 'login' | 'signup', email: string, password: string, next?: '/rehearsals') =>
+    request<{ confirmationRequired: boolean }>(`/auth/${action}`, { method: 'POST', body: JSON.stringify({ email, password, next }) }),
+  recoverPassword: (email: string) => request<{ ok: true }>('/auth/recover', { method: 'POST', body: JSON.stringify({ email }) }),
+  setPassword: (password: string) => request<{ ok: true }>('/auth/password', { method: 'POST', body: JSON.stringify({ password }) }),
   signOut: () => request<{ ok: true }>('/auth/signout', { method: 'POST' }),
 }
 

@@ -29,10 +29,12 @@ type JobProps = {
   onPractiseProbe?: (question: string) => void
   onScreen?: (targetId: string) => void
   onAddStory?: (theme: string | null) => void
+  onOpenPractice?: () => void
+  onOpenSessions?: () => void
 }
 
 /** Pick a ready-made role or bring your own job, then enter a live mock interview for any round. The interviewer opens with a question from that round and follows up from what you say. */
-export default function InterviewPrep({ onStart, jobId = null, onOpenJob, onPractise, onPractiseProbe, onScreen, onAddStory }: { onStart: Start } & JobProps) {
+export default function InterviewPrep({ onStart, jobId = null, onOpenJob, onPractise, onPractiseProbe, onScreen, onAddStory, onOpenPractice, onOpenSessions }: { onStart: Start } & JobProps) {
   const [role, setRole] = useState<PrepRole | null>(lastRole)
   const open = (r: PrepRole | null) => { setRole(r); try { if (r) localStorage.setItem(LAST, r.slug); else localStorage.removeItem(LAST) } catch { /* ignore */ } }
   // "new" is the page for bringing a job; any other id is a saved job.
@@ -55,7 +57,7 @@ export default function InterviewPrep({ onStart, jobId = null, onOpenJob, onPrac
     return (
       <section className="prep-page" aria-label="Interview Prep">
         <div className="targets">
-          <Mission key={jobId} id={jobId} onBack={() => onOpenJob(null)} onPractise={onPractise} onPractiseProbe={onPractiseProbe} onScreen={onScreen} onAddStory={onAddStory} />
+          <Mission key={jobId} id={jobId} onBack={() => onOpenJob(null)} onPractise={onPractise} onPractiseProbe={onPractiseProbe} onScreen={onScreen} onAddStory={onAddStory} onOpenPractice={onOpenPractice} onOpenSessions={onOpenSessions} />
         </div>
       </section>
     )
@@ -83,7 +85,7 @@ function Jobs({ onOpen }: { onOpen: (id: string) => void }) {
         <li>
           <FolderCard tint={0} label="Custom prep" title="Your target job" name="Your target job" pill="New" lines={['Paste the job description', 'Matched to your résumé', 'Rounds built for this role']} onOpen={() => onOpen('new')} action="Start" />
         </li>
-        {items === null && <li><PageSkeleton label="Loading your jobs" rows={2} /></li>}
+        {items === null && <li><PageSkeleton label="Loading your jobs" /></li>}
         {items?.map((t, i) => (
           <li key={t.id}>
             <FolderCard tint={i + 1} label={t.company} title={t.role} name={t.company} pill={t.status === 'ready' ? 'Understood' : 'Reading the role'} summary={t.role} onOpen={() => onOpen(t.id)} />

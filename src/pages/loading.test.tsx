@@ -13,10 +13,12 @@ import InterviewPrep from './InterviewPrep'
 
 afterEach(cleanup)
 
-describe('data screens wait with a skeleton, not an empty state', () => {
+describe('data screens show the loading orb while data is pending', () => {
   it('Sessions', () => {
     render(<Sessions openId={null} onPractise={() => {}} />)
-    expect(screen.getByRole('status', { name: 'Loading your sessions' }).getAttribute('aria-busy')).toBe('true')
+    const status = screen.getByRole('status', { name: 'Loading your sessions' })
+    expect(status.getAttribute('aria-busy')).toBe('true')
+    expect(status.querySelector('canvas[aria-hidden="true"]')).not.toBeNull()
     expect(screen.queryByText('No finished sessions yet')).toBeNull()
   })
   it('Practice', () => {

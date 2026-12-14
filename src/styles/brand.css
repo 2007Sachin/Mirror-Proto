@@ -1,0 +1,27 @@
+:root {
+  --mirror-plum: #241437;
+  --mirror-muted-plum: #554363;
+  --mirror-line: #e7dbea;
+  --mirror-action: #573063;
+  --mirror-action-hover: #703d7d;
+  --mirror-button: linear-gradient(145deg, #39204c, var(--mirror-action));
+  --mirror-button-hover: linear-gradient(145deg, #4b275f, var(--mirror-action-hover));
+  --mirror-hero: radial-gradient(ellipse at 84% 32%, #e7c1fa 0%, transparent 53%),
+    radial-gradient(ellipse at 28% 94%, #ffd1aa 0%, transparent 65%),
+    linear-gradient(135deg, #fff9ef 12%, #fce8e5 56%, #efddfb 100%);
+  --mirror-room: radial-gradient(ellipse at 52% 24%, #e7d9f1 0%, transparent 66%),
+    radial-gradient(ellipse at 12% 80%, #f8e7d9 0%, transparent 70%), #fbf8f5;
+  --mirror-room-ink: #34263c;
+  --mirror-room-muted: #61536a;
+}
+
+.workspace-app .brand-mark,
+.ms .ms-public-brand-mark {
+  display: block;
+  width: 24px;
+  height: 24px;
+  flex: none;
+  border-radius: 50%;
+  background: radial-gradient(circle at 34% 30%, #ffd08a, #d4693a 38%, #8a3a7a 68%, #2b2160);
+  mask: radial-gradient(circle, #000 52%, transparent 58%) 0 0 / 4px 4px;
+}

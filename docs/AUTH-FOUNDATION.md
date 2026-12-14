@@ -26,6 +26,6 @@ There is no `X-Dev-Workspace` header and no hard-coded workspace any more.
 
 ## Env (names only, see `.env.example`)
 
-`SUPABASE_URL`, `SUPABASE_ANON_KEY` (both needed for Supabase mode), `SUPABASE_SERVICE_ROLE_KEY` (tests/admin only, the app never uses it), `SITE_URL` (default `http://localhost:3000`), `AUTH_GOOGLE=1`, `DEMO_MODE=1` (one shared `dev` user, local demos only).
+`SUPABASE_URL`, `SUPABASE_ANON_KEY` (both needed for Supabase mode), `SUPABASE_SERVICE_ROLE_KEY` (tests/admin only, the app never uses it), `SITE_URL` (default `http://localhost:3000`), `DEMO_MODE=1` (one shared `dev` user, local demos only).
 
 The web client still sends `X-Dev-Workspace` until agent A removes it; the server now ignores it.

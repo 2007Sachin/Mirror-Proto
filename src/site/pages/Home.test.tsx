@@ -3,7 +3,6 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import Home from './Home'
 import * as copy from '../copy/home'
-import { PREP_ROLES } from '../../prep/roles'
 
 beforeEach(() => {
   window.matchMedia = (q: string) => ({ matches: true, media: q, addEventListener: () => {}, removeEventListener: () => {}, addListener: () => {}, removeListener: () => {}, dispatchEvent: () => false, onchange: null }) as MediaQueryList
@@ -21,16 +20,28 @@ describe('Home', () => {
 
   it('labels every placeholder as a sample', () => {
     const { container } = render(<Home />)
-    expect(container.textContent).toContain(copy.SAMPLE_LABEL)
+    expect(container.textContent).toContain('Sample feedback')
   })
 
-  it('shows the real app: the interview loops, the evaluation and the interviewer, not invented features', () => {
-    const { container } = render(<Home />)
-    for (const r of PREP_ROLES.slice(0, 3)) expect(screen.getByRole('heading', { name: r.title })).toBeTruthy()
-    expect(screen.getByRole('heading', { level: 2, name: 'Your evaluation' })).toBeTruthy()
-    expect(container.textContent).toContain('Just starting')
-    expect(container.textContent).toContain("I'm MIRROR, and I'll be interviewing you")
-    expect(container.textContent).not.toMatch(/Mirror Voice|Reflection Guide|Deeper Questions|Experience library|Found your footing/)
+  it('shows the interview and feedback samples alongside the actual practice tools', () => {
+    render(<Home />)
+    expect(screen.getByRole('list', { name: copy.ROOM.label })).toBeTruthy()
+    expect(screen.getByRole('heading', { name: 'What you said' })).toBeTruthy()
+    expect(screen.getByRole('heading', { name: 'Try this next' })).toBeTruthy()
+    expect(screen.getByRole('link', { name: 'See the interview room' }).getAttribute('href')).toBe('#interview-room')
+    expect(screen.getByText('SQL and Python')).toBeTruthy()
+    expect(screen.getByText('Story bank')).toBeTruthy()
+    expect(screen.queryByText(/kind words|warm introduction|request access/i)).toBeNull()
+  })
+
+  it('lets visitors explore the roadmap and interview feedback', () => {
+    render(<Home />)
+    fireEvent.click(screen.getByRole('button', { name: 'Prepare stories' }))
+    expect(screen.getByText(/Use situation, task, action and result/)).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Feedback', pressed: false }))
+    expect(screen.getByText('One way to improve')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Transcript', pressed: false }))
+    expect(screen.getByRole('list', { name: copy.ROOM.label })).toBeTruthy()
   })
 
   it('quotes in the sample evaluation are exact pieces of the sample answers, as the real check requires', () => {
@@ -38,11 +49,4 @@ describe('Home', () => {
     for (const e of copy.SAMPLE_EVALUATION) expect(answers).toContain(e.quote)
   })
 
-  it('opens an FAQ answer on click', () => {
-    render(<Home />)
-    const q = screen.getByRole('button', { name: /What is MIRROR/ })
-    expect(q.getAttribute('aria-expanded')).toBe('false')
-    fireEvent.click(q)
-    expect(q.getAttribute('aria-expanded')).toBe('true')
-  })
 })

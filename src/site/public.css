@@ -1,0 +1,124 @@
+.ms {
+  --ms-plum: var(--mirror-plum);
+  --ms-muted-plum: var(--mirror-muted-plum);
+  --ms-line-plum: var(--mirror-line);
+  --ms-glass: #fff9ffb8;
+}
+
+.ms .ms-public-header,
+.ms .ms-public-footer,
+.ms .ms-public-hero,
+.ms .ms-public-section,
+.ms .ms-public-privacy { padding-inline: var(--ms-gutter); }
+
+.ms .ms-public-header {
+  position: relative;
+  z-index: 1;
+  background: linear-gradient(95deg, #fff8ee, #fbf3ff);
+  border-bottom: 1px solid var(--ms-line-plum);
+}
+.ms .ms-public-header nav,
+.ms .ms-public-footer .ms-container { display: flex; align-items: center; justify-content: space-between; gap: 1rem; min-height: 72px; }
+.ms .ms-public-brand { gap: .6rem; font-size: 1.2rem; font-weight: 730; letter-spacing: -.045em; }
+.ms .ms-public-actions { display: flex; flex-wrap: wrap; align-items: center; gap: clamp(.75rem, 2vw, 1.5rem); }
+.ms .ms-public-actions a:not(.ms-btn):hover,
+.ms .ms-public-footer a:hover { text-decoration: underline; text-underline-offset: .25em; }
+.ms .ms-public-header nav a:not(.ms-btn) { display: inline-flex; align-items: center; min-height: 44px; }
+.ms .ms-btn--primary {
+  gap: .55rem;
+  border-radius: 12px;
+  background: var(--mirror-button);
+  color: var(--ms-white);
+  box-shadow: 0 6px 18px #3b1d462a;
+  transition: box-shadow .2s ease, transform .2s ease;
+}
+.ms .ms-btn--primary:hover { background: var(--mirror-button-hover); box-shadow: 0 8px 22px #3b1d4640; }
+.ms .ms-btn--primary:active { transform: translateY(1px); }
+
+.ms .ms-public-hero {
+  padding-block: clamp(3.5rem, 7vw, 7rem);
+  background: var(--mirror-hero);
+  color: var(--ms-plum);
+}
+.ms .ms-public-hero__grid { display: grid; grid-template-columns: minmax(0, .85fr) minmax(0, 1.15fr); align-items: center; gap: clamp(2rem, 5vw, 5rem); }
+.ms .ms-public-hero .ms-h1 { font-size: clamp(2.65rem, 4.55vw, 4.5rem); line-height: .99; text-wrap: balance; font-weight: 570; letter-spacing: -.063em; }
+.ms .ms-public-hero .ms-h1 em { color: #713481; font-style: normal; }
+.ms .ms-public-hero__copy p { max-width: 31rem; margin: 1.3rem 0 1.75rem; font-size: clamp(1rem, 1.5vw, 1.2rem); }
+.ms .ms-public-hero__copy p,
+.ms .ms-public-section p,
+.ms .ms-public-tools dd,
+.ms .ms-public-privacy p { color: var(--ms-muted-plum); line-height: 1.55; }
+.ms .ms-public-section h2 { color: var(--ms-plum); font-weight: 560; }
+.ms .ms-public-section { padding-block: clamp(3rem, 6vw, 6rem); }
+.ms .ms-public-steps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1rem; margin: 2rem 0 0; padding: 0; list-style: none; }
+.ms .ms-public-steps li { min-width: 0; padding: clamp(1.25rem, 2.5vw, 2rem); border: 1px solid #edc9cf; border-radius: 22px; background: linear-gradient(145deg, #fff5e7, #f9d9dd); }
+.ms .ms-public-steps li:nth-child(2) { border-color: #e3cbea; background: linear-gradient(145deg, #fcf0fc, #e8d7fa); }
+.ms .ms-public-steps li:nth-child(3) { border-color: #d4e1ec; background: linear-gradient(145deg, #f1f7fb, #dbe9f6); }
+.ms .ms-public-steps svg { margin-bottom: 1.25rem; color: #683b7d; }
+.ms .ms-public-steps h3,
+.ms .ms-public-tools dt,
+.ms .ms-public-privacy h2 { color: var(--ms-plum); font-size: 1.15rem; font-weight: 620; }
+.ms .ms-public-steps p { margin: .45rem 0 0; }
+
+.ms .ms-public-feedback { background: linear-gradient(140deg, #f8eef9, #fceee6); }
+.ms .ms-public-feedback .ms-container,
+.ms .ms-public-tools { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.7fr); gap: clamp(1.5rem, 5vw, 5rem); }
+.ms .ms-public-feedback__intro p { margin-top: 1rem; max-width: 27rem; }
+.ms .ms-public-feedback__preview {
+  position: relative;
+  min-width: 0;
+  overflow: hidden;
+  isolation: isolate;
+  padding: clamp(.85rem, 3vw, 2.5rem);
+  border-radius: 28px;
+  background: radial-gradient(ellipse at 80% 65%, #d2b5ff, transparent 68%), linear-gradient(135deg, #ffedd5, #f3a8c3);
+}
+.ms .ms-mg-canvas { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; pointer-events: none; z-index: -1; }
+.ms .ms-mg-canvas.ms-is-ready { opacity: 1; }
+.ms .ms-public-feedback__preview .ms-app { box-shadow: 0 16px 36px #3422472b; }
+
+.ms .ms-public-tools dl { margin: 0; }
+.ms .ms-public-tools dl > div { padding-block: 1.25rem; border-bottom: 1px solid var(--ms-line-plum); }
+.ms .ms-public-tools dl > div:first-child { padding-top: 0; }
+.ms .ms-public-tools dt { display: flex; align-items: center; gap: .6rem; }
+.ms .ms-public-tools dt svg { color: #713481; }
+.ms .ms-public-tools dd { margin: .45rem 0 0 1.85rem; }
+.ms .ms-public-close { background: radial-gradient(ellipse at 80% 100%, #ddc4fc, transparent 65%), linear-gradient(115deg, #ffead3, #fbe2ed 65%, #f1e5fc); }
+.ms .ms-public-close .ms-public-actions { margin-top: 1.25rem; }
+.ms .ms-public-footer { border-top: 1px solid var(--ms-line-plum); color: var(--ms-muted-plum); }
+
+.ms .ms-public-privacy { padding-block: 3.5rem 5rem; }
+.ms .ms-public-privacy section { margin-block: 1.5rem; }
+.ms .ms-public-privacy p { margin-top: .4rem; }
+.ms .ms-public-privacy > a { text-decoration: underline; }
+
+@media (max-width: 1000px) {
+  .ms .ms-public-hero__grid { grid-template-columns: minmax(0, 1fr); }
+  .ms .ms-public-hero__copy { max-width: 42rem; }
+}
+@media (max-width: 700px) {
+  .ms .ms-public-header nav .ms-public-how { display: none; }
+  .ms .ms-public-steps,
+  .ms .ms-public-feedback .ms-container,
+  .ms .ms-public-tools { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 380px) {
+  .ms .ms-public-brand { gap: .35rem; font-size: 1rem; }
+  .ms .ms-public-header nav { gap: .55rem; }
+  .ms .ms-public-header .ms-public-actions { gap: .55rem; flex-wrap: nowrap; font-size: .875rem; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ms .ms-btn--primary { transition: none; }
+  .ms .ms-btn--primary:active { transform: none; }
+}
+
+.ms .ms-roadmap { background: #fbf6fb; }
+.ms .ms-roadmap__layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 1.25rem; margin-top: 2rem; }
+.ms .ms-roadmap__steps { display: grid; gap: .4rem; }
+.ms .ms-roadmap__steps button { min-height: 48px; padding: .7rem 1rem; border: 1px solid var(--ms-line-plum); border-radius: 12px; text-align: left; background: #fff; color: var(--ms-plum); }
+.ms .ms-roadmap__steps button[aria-pressed="true"] { background: #ede0f3; border-color: #9a67ab; font-weight: 650; }
+.ms .ms-roadmap__detail { padding: clamp(1.5rem, 3vw, 2.5rem); border-radius: 20px; background: var(--mirror-hero); align-content: center; }
+.ms .ms-roadmap__detail h3 { font-size: 1.55rem; font-weight: 600; }
+.ms .ms-roadmap__detail p { max-width: 42ch; }
+.ms .ms-roadmap__detail a { display: inline-flex; align-items: center; gap: .4rem; font-weight: 600; text-decoration: underline; text-underline-offset: .2em; }
+@media (max-width: 700px) { .ms .ms-roadmap__layout { grid-template-columns: minmax(0, 1fr); } }

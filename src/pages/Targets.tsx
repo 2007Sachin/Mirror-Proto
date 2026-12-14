@@ -1,3 +1,4 @@
+import PageSkeleton from '../ui/PageSkeleton'
 import { lazy, Suspense, useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import './targets.css'
 import FallbackNote from '../components/FallbackNote'
@@ -92,7 +93,7 @@ function List({ onOpen }: { onOpen: (id: string | null) => void }) {
         </p>
       )}
 
-      {items === null && <p className="tg-note" role="status">Loading your roles…</p>}
+      {items === null && <PageSkeleton label="Loading your roles…" />}
 
       {items && items.length === 0 && !loadError && !adding && (
         <section className="m-card tg-empty">
@@ -169,11 +170,19 @@ export function AddForm({ onCancel, onCreated }: { onCancel: () => void; onCreat
   )
 }
 
-export function Mission({ id, onBack, onPractise, onPractiseProbe, onScreen, onAddStory }: { id: string; onBack: () => void; onPractise: (role: string, opts?: PracticeOpts) => void; onPractiseProbe?: (question: string) => void; onScreen?: (targetId: string) => void; onAddStory?: (theme: string | null) => void }) {
+export function Mission({ id, onBack, onPractise, onPractiseProbe, onScreen, onAddStory, onOpenPractice, onOpenSessions }: { id: string; onBack: () => void; onPractise: (role: string, opts?: PracticeOpts) => void; onPractiseProbe?: (question: string) => void; onScreen?: (targetId: string) => void; onAddStory?: (theme: string | null) => void; onOpenPractice?: () => void; onOpenSessions?: () => void }) {
   const [target, setTarget] = useState<Target | null>(null)
   const [failures, setFailures] = useState(0)
   const [sqlOpen, setSqlOpen] = useState(false)
-  const [stage, setStage] = useState<'understand' | 'prepare' | 'day' | 'after' | null>(null)
+  const [stage, setStage] = useState<'understand' | 'stories' | 'technical' | 'prepare' | 'review' | 'day' | 'after' | null>(null)
+  const progressKey = data.userKey(`roadmap.${id}`)
+  const [completed, setCompleted] = useState<string[]>(() => {
+    try { const value = progressKey && JSON.parse(localStorage.getItem(progressKey) ?? '[]'); return Array.isArray(value) ? value.filter(item => typeof item === 'string') : [] } catch { return [] }
+  })
+  const [progressError, setProgressError] = useState(false)
+  const [questions, setQuestions] = useState(() => {
+    try { return progressKey ? localStorage.getItem(`${progressKey}.questions`) ?? '' : '' } catch { return '' }
+  })
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [deleting, setDeleting] = useState(false)
   const [deleteError, setDeleteError] = useState(false)
@@ -226,7 +235,7 @@ export function Mission({ id, onBack, onPractise, onPractiseProbe, onScreen, onA
 
   if (sqlOpen) {
     return (
-      <Suspense fallback={<div className="tg-wrap">{back}<p className="tg-note" role="status">Getting the SQL round ready…</p></div>}>
+      <Suspense fallback={<div className="tg-wrap">{back}<PageSkeleton label="Getting the SQL round ready…" /></div>}>
         <SqlRound
           target={{ company: target.company, role: target.role }}
           onTurn={async attempt => (await api.sqlTurn(id, attempt)).followUp}
@@ -257,14 +266,19 @@ export function Mission({ id, onBack, onPractise, onPractiseProbe, onScreen, onA
       <ol className="tg-stages" aria-label="How you prepare for this role">
         {([
           ['understand', 'Understand'],
-          ['prepare', 'Prepare'],
+          ['stories', 'Prepare stories'],
+          ['technical', 'Technical reasoning'],
+          ['prepare', 'Simulate a round'],
+          ['review', 'Review and repeat'],
           ['day', 'Interview day'],
           ['after', 'Afterwards'],
         ] as const).map(([stageId, label]) => (
-          <li key={stageId}><button type="button" className={open === stageId ? 'is-now' : ''} aria-current={open === stageId ? 'true' : undefined} onClick={() => setStage(stageId)}>{label}</button></li>
+          <li key={stageId}><button type="button" className={open === stageId ? 'is-now' : ''} aria-current={open === stageId ? 'true' : undefined} onClick={() => setStage(stageId)}>{label}{completed.includes(stageId) && <span> (worked through)</span>}</button></li>
         ))}
       </ol>
 
+      <p className="tg-muted">Mark each stage when you have worked through it. Progress is saved in this browser for your account.</p>
+      {progressError && <p role="alert">We could not save your progress in this browser.</p>}
       <p className="tg-muted" role="status">{ready ? 'The role has been read.' : 'Reading the job description.'}</p>
       {target.events.length > 0 && (
         <details className="tg-feed-details">
@@ -304,8 +318,32 @@ export function Mission({ id, onBack, onPractise, onPractiseProbe, onScreen, onA
           <MatchSection targetId={id} onPractiseProbe={onPractiseProbe} />
         </section>}
 
-        {open === 'prepare' && <section className="m-card tg-card-body" aria-labelledby="tg-prepare">
-          <h2 id="tg-prepare">Prepare</h2>
+        {open === 'stories' && <section className="m-card tg-card-body">
+        <h2>Prepare your stories</h2>
+        <p>Use STAR to build an example for a requirement in this job.</p>
+        <ol><li><b>Situation</b> ? Where were you and what was happening?</li><li><b>Task</b> ? What did you need to achieve?</li><li><b>Action</b> ? What did you personally do and why?</li><li><b>Result</b> ? What changed? Include a measure if you have one.</li></ol>
+        <p>{themeHint(need.storyTitle, need.needs)}</p>
+        {storyRows.length > 0 && <><h3>Your saved stories</h3><ul>{storyRows.map(story => <li key={story.title}>{story.title}</li>)}</ul></>}
+        {onAddStory && <button type="button" className="m-btn m-btn--quiet" onClick={() => onAddStory(need.needsId ?? null)}>Open story bank</button>}
+      </section>}
+
+      {open === 'technical' && <section className="m-card tg-card-body">
+        <h2>Practise technical reasoning</h2>
+        <p>Work through the problem as you would in an interview.</p>
+        <ol><li><b>Clarify</b> the question, inputs and assumptions.</li><li><b>Explain</b> your approach and why it fits.</li><li><b>Solve</b> the problem in clear steps.</li><li><b>Check</b> the result and edge cases.</li><li><b>Communicate</b> the result and any limitations.</li></ol>
+        {target.rounds.some(r => r.kind === 'sql' && r.available) && <button type="button" className="m-btn" onClick={() => setSqlOpen(true)}>Practise this job?s SQL round</button>}
+        {onOpenPractice && <button type="button" className="m-btn m-btn--quiet" onClick={onOpenPractice}>Open technical practice</button>}
+      </section>}
+
+      {open === 'review' && <section className="m-card tg-card-body">
+        <h2>Review and repeat</h2>
+        <ol><li>Review the question and the feedback from your session.</li><li>Choose one detail to improve.</li><li>Answer again and compare what changed.</li><li>Return to a due replay before your interview.</li></ol>
+        {onOpenSessions && <button type="button" className="m-btn" onClick={onOpenSessions}>Open sessions and replay</button>}
+        {onOpenPractice && <button type="button" className="m-btn m-btn--quiet" onClick={onOpenPractice}>Open practice and due reviews</button>}
+      </section>}
+
+      {open === 'prepare' && <section className="m-card tg-card-body" aria-labelledby="tg-prepare">
+          <h2 id="tg-prepare">Simulate the relevant round</h2><p>Choose the round your interviewer described. Practise the full conversation, then review your answers.</p>
           {target.nextStep && (
             <div className="tg-plan">
               <p className="tg-next">{target.nextStep}</p>
@@ -358,6 +396,16 @@ export function Mission({ id, onBack, onPractise, onPractiseProbe, onScreen, onA
       {open === 'day' && <section className="m-card tg-card-body" aria-labelledby="tg-day">
         <h2 id="tg-day">Interview day</h2>
         <p>{day ?? 'No date yet. Add one and Briefing will keep the day in view.'}</p>
+        <h3>Review your stories</h3>
+        {storyRows.length ? <ul>{storyRows.map(story => <li key={story.title}>{story.title}</li>)}</ul> : <p>Save a story to have it ready here.</p>}
+        <h3>Questions to ask your interviewer</h3>
+        <label htmlFor="tg-day-questions">Your questions</label>
+        <textarea id="tg-day-questions" rows={4} value={questions} onChange={event => {
+          const value = event.target.value
+          setQuestions(value)
+          try { if (!progressKey) throw new Error(); localStorage.setItem(`${progressKey}.questions`, value); setProgressError(false) } catch { setProgressError(true) }
+        }} placeholder="What would success look like in the first few months?" />
+        <p className="tg-muted">Your questions are saved in this browser for your account.</p>
         {day === 'This is the day' && <p className="tg-muted">A short warm-up is enough. Leave the longer practice for another day.</p>}
       </section>}
 
@@ -378,6 +426,14 @@ export function Mission({ id, onBack, onPractise, onPractiseProbe, onScreen, onA
           </ul>
         )}
       </section>}
+
+      {open !== 'after' && <label className="tg-roadmap-check">
+        <input type="checkbox" checked={completed.includes(open)} onChange={event => {
+          const next = event.target.checked ? [...completed, open] : completed.filter(item => item !== open)
+          try { if (!progressKey) throw new Error(); localStorage.setItem(progressKey, JSON.stringify(next)); setCompleted(next); setProgressError(false) } catch { setProgressError(true) }
+        }} />
+        Mark this stage as worked through
+      </label>}
 
       <div className="tg-danger">
         {!confirmDelete

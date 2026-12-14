@@ -6,11 +6,11 @@ import SignIn from './features/auth/SignIn'
 import AccountMenu from './features/auth/AccountMenu'
 
 describe('auth copy', () => {
-  it('sign-in screen passes the scan, with and without Google', () => {
-    const a = render(<SignIn googleEnabled onBack={() => undefined} notice="That link did not work. Please ask for a new one." />)
+  it('sign-in screen passes the scan, for sign-up and login', () => {
+    const a = render(<SignIn mode="signup" onAuthenticated={() => undefined} onBack={() => undefined} />)
     expect(scanHtml('sign in', a.container.innerHTML)).toEqual([])
     a.unmount()
-    const b = render(<SignIn googleEnabled={false} />)
+    const b = render(<SignIn onAuthenticated={() => undefined} />)
     expect(scanHtml('sign in plain', b.container.innerHTML)).toEqual([])
   })
   it('account menu passes the scan', () => {

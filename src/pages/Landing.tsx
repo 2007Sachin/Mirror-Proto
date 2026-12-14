@@ -90,33 +90,17 @@ export default function Landing({ onTry }: { onTry: () => void }) {
             <h1 id="hero-h">{HERO.title.map(t => <span key={t} className="mh-line">{t}</span>)}</h1>
             <p className="ml-sub">{HERO.sub}</p>
             <div className="mh-actions">
-              <button type="button" className="ml-btn" onClick={toSample}>{HERO.primary}</button>
-              <button type="button" className="ml-btn ml-btn--quiet" onClick={onTry}>{HERO.secondary}</button>
+              <button type="button" className="ml-btn" onClick={onTry}>{HERO.primary}</button>
+              <button type="button" className="ml-btn ml-btn--quiet" onClick={toSample}>{HERO.secondary}</button>
             </div>
             <ul className="mh-chips">{TRUST.map(t => <li key={t} className="ml-chip">{t}</li>)}</ul>
           </div>
-          <aside className="p-obj p-obj--a" aria-hidden="true">
-            <small>From the job description</small>
-            <b>Stakeholder communication</b>
-            <span>Your résumé backs this in part. One story would close the gap.</span>
-          </aside>
-          <aside className="p-obj p-obj--b" aria-hidden="true">
-            <small>Question · spoken</small>
-            <b>Tell me about a project you are proud of.</b>
-            <span>Say it, hear it back, say it again.</span>
-          </aside>
-          <aside className="p-obj p-obj--pill" aria-hidden="true">
-            <small>Listening</small>
-            <span className="p-bars"><i /><i /><i /><i /><i /></span>
-            <span className="p-pill-text" style={{ margin: 0, color: 'inherit' }}>no audio kept</span>
-          </aside>
-          <aside className="p-obj p-obj--c" aria-hidden="true">
-            <small>Your résumé</small>
-            <b>SQL, backed.</b>
-            <span>Dashboards: not shown yet.</span>
-          </aside>
-          <div className="mh-vis">
-            <Frame name="briefing" lazy={false} />
+          <div className="mh-vis ml-glass" style={{ padding: '2rem' }}>
+            <p className="ml-eyebrow">Typed rehearsal preview</p>
+            <p><strong>Requirement:</strong> Explain how you use SQL to investigate conversion.</p>
+            <p><strong>Question:</strong> How did you design and check your query?</p>
+            <p><strong>First take → guidance → second take</strong></p>
+            <p>Review one suggestion, then compare your own answers.</p>
           </div>
         </section>
 

@@ -11,6 +11,7 @@
 //  6. recommend() from src/practice/stats.ts (weak spot, old review, untouched topic): "Top customer in each country", SQL exercise.
 //  7. No profile: "Your first interview", routes to the First Interview.
 // A new user (no completed interview, practice, target or story) skips 5 and 6 and gets profile.firstQuestion after the coach question.
+import { feedbackFor } from '../rehearsal/feedback'
 import { themeName } from '../../stories/themes'
 import { scan } from '../../copyScan'
 import { dueReps, upcomingReps } from '../../practice/replay'
@@ -61,7 +62,7 @@ export function buildToday(input: TodayInput, now: Date): TodayModel {
 
   const isNewUser =
     interviews !== null && summary !== null && targets !== null && stories !== null &&
-    !interviews.some(i => i.status === 'completed') && attemptedItems.length === 0 && targets.length === 0 && stories.length === 0
+    !input.rehearsal && !interviews.some(i => i.status === 'completed') && attemptedItems.length === 0 && targets.length === 0 && stories.length === 0
 
   // ---- hero branches, in priority order ----
   const resume = (): Hero | null => {
@@ -69,6 +70,15 @@ export function buildToday(input: TodayInput, now: Date): TodayModel {
     if (!i) return null
     return { kind: 'resume', kindLabel: 'where you left off', minutes: 5, title: `${i.role}, question ${i.answered + 1}`, why: 'You can carry on from here, or let this one go.',
       primary: link('Pick it up', { type: 'resumeInterview', interviewId: i.id }), secondary: link('Let it go', { type: 'letGo', interviewId: i.id }) }
+  }
+  const rehearsal = (): Hero | null => {
+    const r = input.rehearsal
+    if (!r) return null
+    const next = feedbackFor(r.requirement, r.secondAnswer)
+    return { kind: 'rehearsal', kindLabel: 'saved rehearsal', minutes: 5,
+      title: `Continue preparing for ${r.role}`,
+      why: `${next.heading}. Review your two takes and practise the requirement again.`,
+      primary: link('Open your rehearsal', { type: 'openTarget', targetId: r.targetId ?? null }), secondary: null }
   }
   const warmup = (): Hero | null => {
     if (!nearest || nearestDays !== 0) return null
@@ -109,7 +119,7 @@ export function buildToday(input: TodayInput, now: Date): TodayModel {
   const first = (): Hero => ({ kind: 'first', kindLabel: 'your first interview', minutes: 10, title: 'Your first interview',
     why: 'A short conversation so MIRROR can suggest what to practise.', primary: link('Begin', { type: 'firstInterview' }), secondary: null })
 
-  const order = isNewUser ? [resume, warmup, screening, coach, firstQ] : [resume, warmup, screening, coach, replay, practice, firstQ]
+  const order = isNewUser ? [resume, warmup, screening, rehearsal, coach, firstQ] : [resume, warmup, screening, rehearsal, coach, replay, practice, firstQ]
   const heroes = order.map(f => f()).filter((h): h is Hero => h !== null)
   const hero = heroes[0] ?? first()
   const rest = heroes.length ? heroes.slice(1) : []
@@ -161,7 +171,7 @@ export function buildToday(input: TodayInput, now: Date): TodayModel {
 
   // ---- set up ----
   const rows: SetupRow[] = []
-  if (targets?.length === 0) rows.push({ id: 'target', title: "Add a job you're preparing for", body: 'Paste the job description. Briefing then shows the interview day, which skills your résumé already backs, and a screening call when the role is close.', button: link('Add a role', { type: 'addTarget' }) })
+  if (targets?.length === 0 && !input.rehearsal) rows.push({ id: 'target', title: "Add a job you're preparing for", body: 'Paste the job description. Briefing then shows the interview day, which skills your résumé already backs, and a screening call when the role is close.', button: link('Add a role', { type: 'addTarget' }) })
   if (stories?.length === 0) rows.push({ id: 'story', title: 'Save one story you can reuse', body: "A short situation, what you did and how it ended. Today then points out which kinds of story you don't have yet.", button: link('Add a story', { type: 'addStory', theme: null }) })
   const sql = tracks?.find(t => t.track === 'sql')
   const gentle = sql ? [...sql.items].sort((a, b) => a.level - b.level)[0] : undefined

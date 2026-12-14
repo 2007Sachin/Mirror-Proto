@@ -213,6 +213,8 @@ export function createMemoryRepository(): Repository {
     async deleteTarget(workspace: string, id: string): Promise<void> {
       targets.set(workspace, (targets.get(workspace) ?? []).filter(t => t.id !== id))
       gapMatches.set(workspace, (gapMatches.get(workspace) ?? []).filter(m => m.targetId !== id))
+      const mine = rehearsals.get(workspace)
+      mine?.forEach((row, key) => { if (row.targetId === id) mine.set(key, { ...row, targetId: null }) })
     },
 
     async addPracticeAttempt(workspace: string, input: PracticeAttemptInput): Promise<PracticeAttemptRow> {
@@ -313,10 +315,19 @@ export function createMemoryRepository(): Repository {
       const mine = rehearsals.get(workspace) ?? new Map<string, PrepRehearsal>()
       const existing = mine.get(input.id)
       if (existing) return { rehearsal: existing, created: false }
-      const rehearsal = { ...input, createdAt: now() }
+      const rehearsal = { ...input, targetId: null, createdAt: now() }
       mine.set(input.id, rehearsal)
       rehearsals.set(workspace, mine)
       return { rehearsal, created: true }
+    },
+
+    async linkPrepRehearsal(workspace, id, targetId) {
+      const mine = rehearsals.get(workspace)
+      const row = mine?.get(id)
+      if (!row) return null
+      const updated = { ...row, targetId }
+      mine!.set(id, updated)
+      return updated
     },
 
     async exportAllData(workspace: string): Promise<RepoExport> {

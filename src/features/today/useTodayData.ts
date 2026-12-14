@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { api } from '../../lib/api'
 import * as data from '../../lib/data'
 import { getMatch } from '../../lib/matchApi'
+import { rehearsalApi } from '../rehearsal/rehearsalData'
 import { tracks } from '../../practice/tracks'
 import type { SectionStatus, TodayData, TodayInput, TodayTarget } from './types'
 
@@ -17,6 +18,7 @@ function todayIso(): string {
 
 /** Everything Today needs, fetched in parallel. Each section is `ready` as soon as its own data arrives; a failure never blanks the rest. */
 export function useTodayData(): TodayData {
+  const [rehearsal, setRehearsal] = useState<Slot<TodayInput['rehearsal']>>(loading)
   const [profile, setProfile] = useState<Slot<TodayInput['profile']>>(loading)
   const [coach, setCoach] = useState<Slot<TodayInput['coachNote']>>(loading)
   const [interviews, setInterviews] = useState<Slot<TodayInput['interviews']>>(loading)
@@ -34,6 +36,7 @@ export function useTodayData(): TodayData {
     // A 404 (no profile yet) and any other coach failure both mean "no note": buildToday falls back to the next branch.
     const none = <T,>(set: (s: Slot<T>) => void) => () => { if (live) set({ value: null, status: 'ready' }) }
 
+    rehearsalApi.list().then(rows => { if (live) setRehearsal({ value: rows[0] ?? null, status: 'ready' }) }).catch(none(setRehearsal))
     api.getProfile().then(ok(setProfile)).catch(none(setProfile))
     api.coachNote().then(ok(setCoach)).catch(none(setCoach))
     api.practiceSummary().then(ok(setSummary)).catch(bad(setSummary))
@@ -76,12 +79,12 @@ export function useTodayData(): TodayData {
   const first = (...s: SectionStatus[]): SectionStatus => (s.includes('loading') ? 'loading' : s.includes('error') ? 'error' : 'ready')
   return {
     input: {
-      profile: profile.value, coachNote: coach.value, interviews: interviews.value, completedSessions: sessions.value,
+      rehearsal: rehearsal.value, profile: profile.value, coachNote: coach.value, interviews: interviews.value, completedSessions: sessions.value,
       summary: summary.value, targets: targets.value, stories: stories.value, retryAttempts: retries.value, tracks,
     },
     status: {
       // The hero never shows an error: a failed source just drops that branch.
-      hero: settled(coach) && settled(interviews) && settled(summary) && settled(targets) && settled(profile) ? 'ready' : 'loading',
+      hero: settled(rehearsal) && settled(coach) && settled(interviews) && settled(summary) && settled(targets) && settled(profile) ? 'ready' : 'loading',
       comingUp: first(targets.status, detail === 'error' ? 'ready' : detail),
       since: first(summary.status, interviews.status, sessions.status, retries.status === 'error' ? 'ready' : retries.status),
       replays: summary.status,

@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { ArrowRight, Bookmark, Check } from 'lucide-react'
-import { makeQuestion } from './feedback'
+import { compareAnswers, feedbackFor, makeQuestion } from './feedback'
 import { RehearsalDraftError, type RehearsalDraft } from './rehearsalData'
 import './rehearsal.css'
 
 type Props = {
-  initial?: { requirement?: string; role?: string; interviewDate?: string }
+  initial?: { requirement?: string; role?: string; interviewDate?: string | null }
   onSave: (draft: RehearsalDraft) => Promise<void>
   embedded?: boolean
 }
@@ -18,7 +18,7 @@ export default function Rehearsal({ initial, onSave, embedded = false }: Props) 
   const [requirement, setRequirement] = useState(initial?.requirement ?? '')
   const [firstAnswer, setFirstAnswer] = useState('')
   const [secondAnswer, setSecondAnswer] = useState('')
-  const [role, setRole] = useState(initial?.role ?? 'Data analyst')
+  const [role, setRole] = useState(initial?.role ?? '')
   const [interviewDate, setInterviewDate] = useState(initial?.interviewDate ?? '')
   const [error, setError] = useState('')
   const [aiFeedback, setAiFeedback] = useState<{ heading: string; detail: string; excerpt: string | null } | null>(null)
@@ -72,8 +72,8 @@ export default function Rehearsal({ initial, onSave, embedded = false }: Props) 
         else setComparison(result.detail)
       } catch {
         setFeedbackUnavailable(true)
-        if (step === 1) setAiFeedback(null)
-        else setComparison(null)
+        if (step === 1) setAiFeedback(feedbackFor(requirement, value))
+        else setComparison(compareAnswers(firstAnswer, value))
       } finally { feedbackLock.current = false; setSaving(false) }
     }
     go(step + 1)
@@ -83,11 +83,11 @@ export default function Rehearsal({ initial, onSave, embedded = false }: Props) 
     event.preventDefault()
     if (saveLock.current) return
     const readyRole = role.trim()
-    if (!readyRole || !interviewDate || !/^\d{4}-\d{2}-\d{2}$/.test(interviewDate)) {
-      setError('Enter a role and a valid interview date.')
+    if (!readyRole || (interviewDate && !/^\d{4}-\d{2}-\d{2}$/.test(interviewDate))) {
+      setError('Enter a role and, if known, a valid interview date.')
       return
     }
-    const fields = { requirement: requirement.trim(), question, firstAnswer: firstAnswer.trim(), secondAnswer: secondAnswer.trim(), role: readyRole, interviewDate }
+    const fields = { requirement: requirement.trim(), question, firstAnswer: firstAnswer.trim(), secondAnswer: secondAnswer.trim(), role: readyRole, interviewDate: interviewDate || null }
     const previous = snapshot.current
     const id = previous && (Object.keys(fields) as (keyof typeof fields)[]).every(key => previous[key] === fields[key])
       ? previous.id
@@ -141,7 +141,7 @@ export default function Rehearsal({ initial, onSave, embedded = false }: Props) 
                 <h2>{feedback.heading}</h2>
                 {feedback.excerpt && <blockquote>{feedback.excerpt}</blockquote>}
                 <p>{feedback.detail}</p>
-                {feedbackUnavailable && <p role="status">Tailored feedback is unavailable. You can still review and revise your answer.</p>}
+                {feedbackUnavailable && <p role="status">Demo guidance based on words in your answer; it may miss context.</p>}
               </aside>}
               <p>Your answer is sent to MIRROR's language-model service for feedback.</p>
               <label htmlFor="rehearsal-answer">{step === 1 ? 'Your first answer' : 'Your second answer'}</label>
@@ -158,8 +158,8 @@ export default function Rehearsal({ initial, onSave, embedded = false }: Props) 
                 <div><h2>Second answer</h2><p>{secondAnswer.trim()}</p></div>
               </div>
               <div className="rehearsal__fields">
-                <div><label htmlFor="rehearsal-role">Role</label><input id="rehearsal-role" required maxLength={120} value={role} onChange={e => setRole(e.target.value)} disabled={saving} /></div>
-                <div><label htmlFor="rehearsal-date">Interview date</label><input type="date" id="rehearsal-date" required min="1900-01-01" max="9999-12-31" value={interviewDate} onChange={e => setInterviewDate(e.target.value)} disabled={saving} /></div>
+                <div><label htmlFor="rehearsal-role">What are you preparing for?</label><input placeholder="Role or job, if known" id="rehearsal-role" required maxLength={120} value={role} onChange={e => setRole(e.target.value)} disabled={saving} /><button type="button" className="rehearsal__quiet" onClick={() => setRole("Not sure yet")}>Not sure yet</button></div>
+                <div><label htmlFor="rehearsal-date">Interview date (optional)</label><input type="date" id="rehearsal-date" min="1900-01-01" max="9999-12-31" value={interviewDate} onChange={e => setInterviewDate(e.target.value)} disabled={saving} /></div>
               </div>
               {error && <p id="rehearsal-error" role="alert">{error}</p>}
               <p>When you choose Save both takes, this browser keeps your draft until it is saved to your account.</p>

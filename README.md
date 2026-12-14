@@ -36,6 +36,10 @@ flowchart LR
 
 React 19, TypeScript, Vite, Tailwind CSS, Radix UI · Hono API on Node (`server/`) · Supabase (auth and data) · NVIDIA NIM (LLM) · Sarvam (speech) · sql.js · Vitest
 
+## Rehearsal storage migration order
+
+Before enabling account-backed rehearsal links, apply migrations 0011 and 0012 in order in the intended staging database, then verify ownership isolation and deletion behavior before deploying the application. Do not apply migrations to production as part of local QA. Existing rehearsal list and save operations use the existing columns and tolerate an absent `target_id`; attempts to link a rehearsal return a storage error until 0012 is present. Rehearsals saved without a date require 0011. The local demo uses memory storage and does not verify database migrations or account persistence.
+
 ## Run locally
 
 ```bash

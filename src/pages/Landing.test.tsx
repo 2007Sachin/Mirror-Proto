@@ -24,18 +24,19 @@ const access = () => screen.getAllByRole('button', { name: /request access/i }).
 const prose = (c: HTMLElement) => (c.textContent ?? '').replace(NOT_SCORED.body, '').replace('There is no price yet. The beta is invite-only.', '')
 
 describe('Landing: buttons', () => {
-  it('hero has exactly one filled primary, "Try a sample question", which scrolls and does not call onTry', () => {
+  it('hero has one primary that opens the rehearsal', () => {
     const { container, onTry } = setup()
     const h = hero(container)
     expect(h.querySelectorAll('.ml-btn:not(.ml-btn--quiet):not(.ml-btn--sm)')).toHaveLength(1)
-    fireEvent.click(within(h).getByRole('button', { name: 'Try a sample question' }))
-    expect(onTry).not.toHaveBeenCalled()
+    fireEvent.click(within(h).getByRole('button', { name: 'Practise one answer' }))
+    expect(onTry).toHaveBeenCalledOnce()
+    fireEvent.click(within(h).getByRole('button', { name: 'See a sample' }))
     expect(Element.prototype.scrollIntoView).toHaveBeenCalled()
     expect(document.getElementById('sample')).toBeTruthy()
   })
-  it('hero secondary and every other "Request access" call onTry', () => {
+  it('other "Request access" buttons call onTry', () => {
     const { container, onTry } = setup()
-    expect(within(hero(container)).getAllByRole('button', { name: /request access/i })).toHaveLength(1)
+    expect(within(hero(container)).getByRole('button', { name: 'See a sample' })).toBeTruthy()
     const all = access()
     expect(all.length).toBeGreaterThanOrEqual(3)
     all.forEach((b, i) => { fireEvent.click(b); expect(onTry).toHaveBeenCalledTimes(i + 1) })
@@ -126,7 +127,7 @@ describe('Landing: features and images', () => {
       for (const b of it.bullets) expect(f.textContent).toContain(b)
     }
     const imgs = [...container.querySelectorAll('img')]
-    expect(imgs.length).toBeGreaterThanOrEqual(11)
+    expect(imgs.length).toBeGreaterThanOrEqual(10)
     for (const i of imgs) {
       expect((i.getAttribute('alt') ?? '').trim()).not.toBe('')
       expect(i.getAttribute('width') && i.getAttribute('height')).toBeTruthy()

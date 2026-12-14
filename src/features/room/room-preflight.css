@@ -1,0 +1,4 @@
+.room-preflight-backdrop { position: fixed; inset: 0; z-index: 100; display: grid; place-items: center; padding: 1rem; background: #1e1426a8; }
+.room-preflight { width: min(100%, 34rem); max-height: calc(100dvh - 2rem); overflow: auto; padding: 1.5rem; }
+.room-preflight h2 { margin-top: 0; }
+.room-preflight-actions { display: flex; flex-wrap: wrap; gap: .65rem; margin-top: 1rem; }

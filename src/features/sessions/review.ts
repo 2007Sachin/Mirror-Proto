@@ -1,5 +1,6 @@
 // A finished session, read into the same sections every time.
 // Words only: no grades, no counts of questions, no percentages.
+import { feedbackFor } from '../rehearsal/feedback'
 import { analyseAnswer } from '../../lib/analyse'
 import { scan } from '../../copyScan'
 import { missingParts } from '../screen/debriefLogic'
@@ -125,4 +126,20 @@ export function reviewSession(session: InterviewSession, previous: InterviewSess
   const nextPractice = suggestion
     || (weakest ? `Say “${weakest.question}” again, and add the part that is still open.` : 'Say one answer again, shorter, and land what changed.')
   return { overview, questions, pattern: patternAcross(session, previous), nextPractice }
+}
+
+/** Pick only evidence that is actually present in the associated answer. */
+export function reviewLead(session: InterviewSession): { question: string; quote: string; correction: string } | null {
+  const turns = [...session.turns].filter(t => t.answer.trim()).sort((a, b) => a.questionIndex - b.questionIndex)
+  for (const evidence of session.reflection?.evidence ?? []) {
+    const turn = turns.find(t => t.id === evidence.turnId)
+    if (turn && evidence.level === 'starting' && evidence.fix?.trim() && evidence.quote?.trim() && turn.answer.includes(evidence.quote)) {
+      return { question: turn.question, quote: evidence.quote, correction: evidence.fix }
+    }
+  }
+  const turn = turns[0]
+  if (!turn) return null
+  const suggestion = feedbackFor(turn.question, turn.answer)
+  const quote = suggestion.excerpt && turn.answer.includes(suggestion.excerpt) ? suggestion.excerpt : turn.answer.trim()
+  return { question: turn.question, quote, correction: suggestion.detail }
 }

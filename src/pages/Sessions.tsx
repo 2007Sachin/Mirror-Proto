@@ -4,7 +4,8 @@ import './sessions.css'
 import '../styles/app-shell.css'
 import { api, type InterviewSession, type InterviewSummary } from '../lib/api'
 import EvaluationSection from '../features/sessions/EvaluationSection'
-import { reviewSession, type SessionReview } from '../features/sessions/review'
+import { focusedDrill } from '../features/sessions/focusedDrill'
+import { reviewLead, reviewSession, type SessionReview } from '../features/sessions/review'
 import FallbackNote from '../components/FallbackNote'
 import FolderCard from '../components/FolderCard'
 import FollowedTap from '../features/room/FollowedTap'
@@ -13,11 +14,13 @@ const PAGE = 20
 const when = (iso: string) => new Date(iso).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })
 
 /** Finished sessions as compact cards. One card opens a review with the same sections every time. */
-export default function Sessions({ openId, refreshKey, onPractise, onSaveStory }: {
+export default function Sessions({ openId, refreshKey, onPractise, onRetryQuestion, onOpenDrill, onSaveStory }: {
   openId: string | null
   refreshKey?: string
   onPractise: () => void
-  onSaveStory?: (turn: { id: string; question: string; answer: string }) => void
+  onRetryQuestion?: (session: InterviewSession, question: string) => void
+  onOpenDrill?: (itemId: string, sessionId: string) => void
+  onSaveStory?: (turn: { id: string; interviewId: string; question: string; answer: string }) => void
 }) {
   const [rows, setRows] = useState<InterviewSummary[] | null>(null)
   const [more, setMore] = useState(false)
@@ -87,6 +90,8 @@ export default function Sessions({ openId, refreshKey, onPractise, onSaveStory }
   const shown = detail && detail.id === current ? detail : null
   const prior = previous && previous.id === olderId ? previous : null
   const review: SessionReview | null = shown ? reviewSession(shown, prior, shown.reflection) : null
+  const lead = shown ? reviewLead(shown) : null
+  const drill = lead ? focusedDrill(lead.question, lead.quote) : null
 
   return (
     <div className="workspace-content sessions">
@@ -140,6 +145,14 @@ export default function Sessions({ openId, refreshKey, onPractise, onSaveStory }
               )}
               {shown && review && (
                 <>
+                  {lead && <section className="m-card" aria-labelledby="sess-next-answer">
+                    <h2 id="sess-next-answer">Try this answer again</h2>
+                    <p>{lead.question}</p>
+                    <blockquote>{lead.quote}</blockquote>
+                    <p><strong>One suggestion.</strong> {lead.correction}</p>
+                    {onRetryQuestion && <button type="button" className="m-btn" onClick={() => onRetryQuestion(shown, lead.question)}>Retry this question</button>}
+                    {onOpenDrill && drill && <button type="button" className="m-btn m-btn--quiet" onClick={() => onOpenDrill(drill.id, shown.id)}>{drill.label}</button>}
+                  </section>}
                   <header>
                     <h2>Overview</h2>
                     <p>{review.overview}</p>
@@ -158,7 +171,7 @@ export default function Sessions({ openId, refreshKey, onPractise, onSaveStory }
                         <ul className="m-star">{q.star.map(s => <li key={s.key} className={s.state === 'Still open' ? 'is-open' : ''}><b>{s.label}</b>{s.state}</li>)}</ul>
                         <p className="m-quiet">{q.delivery}</p>
                         <blockquote className="m-quiet">{q.answer}</blockquote>
-                        {onSaveStory && <button type="button" className="m-btn m-btn--quiet" onClick={() => onSaveStory({ id: shown.turns.find(t => t.questionIndex === q.index)?.id ?? '', question: q.question, answer: q.answer })}>Save as a story</button>}
+                        {onSaveStory && <button type="button" className="m-btn m-btn--quiet" onClick={() => onSaveStory({ id: shown.turns.find(t => t.questionIndex === q.index)?.id ?? '', interviewId: shown.id, question: q.question, answer: q.answer })}>Save as a story</button>}
                       </div>
                     ))}
                   </section>
@@ -169,7 +182,7 @@ export default function Sessions({ openId, refreshKey, onPractise, onSaveStory }
                   <section aria-labelledby="sess-next">
                     <h2 id="sess-next">Practise next</h2>
                     <p>{review.nextPractice}</p>
-                    <button type="button" className="m-btn" onClick={onPractise}>Practise this next</button>
+                    <button type="button" className="m-btn" onClick={onPractise}>Start another practice</button>
                   </section>
                   {shown && !shown.reflection && (
                     <div>

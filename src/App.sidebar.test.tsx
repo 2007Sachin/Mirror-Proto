@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const session = vi.hoisted(() => ({ current: {} as Record<string, unknown> }))
@@ -39,4 +39,16 @@ describe('sidebar account', () => {
     expect(await screen.findByText('Demo account')).toBeTruthy()
     expect(container.textContent).not.toMatch(/Alex Morgan/)
   })
+})
+
+it('returns focus to the mobile menu when navigation is dismissed with Escape', async () => {
+  session.current = { ...base, status: 'demo' }
+  render(<App />)
+  const menu = await screen.findByRole('button', { name: 'Open navigation' })
+  fireEvent.click(menu)
+  const close = screen.getAllByRole('button', { name: 'Close navigation' })[0]
+  await waitFor(() => expect(document.activeElement).toBe(close))
+  fireEvent.keyDown(close, { key: 'Escape' })
+  expect(document.activeElement).toBe(menu)
+  expect(menu.getAttribute('aria-expanded')).toBe('false')
 })

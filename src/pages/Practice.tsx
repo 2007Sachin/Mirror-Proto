@@ -30,10 +30,11 @@ class DrillBoundary extends Component<{ children: ReactNode; onBack: () => void 
 
 const solvedIn = (stats: ItemStat[], id: string) => stats.some(s => s.itemId === id && s.solved)
 
-export default function Practice({ initialItemId = null, onInitialConsumed, onChange }: {
+export default function Practice({ initialItemId = null, onInitialConsumed, onChange, onReturnToSession }: {
   initialItemId?: string | null
   onInitialConsumed?: () => void
   onChange?: () => void
+  onReturnToSession?: () => void
 }) {
   const [summary, setSummary] = useState<PracticeSummary | null>(null)
   const [summaryFailed, setSummaryFailed] = useState(false)
@@ -81,6 +82,7 @@ export default function Practice({ initialItemId = null, onInitialConsumed, onCh
     return (
       <div className="mirror-landing practice">
         <div className="pr-wrap">
+          {onReturnToSession && <button type="button" className="m-btn m-btn--quiet" onClick={onReturnToSession}>Back to interview review</button>}
           {saveFailed && <p className="pr-note" role="status">Your last answer could not be saved. It will not count toward Today yet.</p>}
           <DrillBoundary onBack={() => setItem(null)}>
             <Suspense fallback={<PageSkeleton label={item.track === 'python' ? 'Getting the Python runtime ready…' : 'Opening the exercise…'} />}>
@@ -95,6 +97,7 @@ export default function Practice({ initialItemId = null, onInitialConsumed, onCh
   return (
     <div className="mirror-landing practice">
       <div className="pr-wrap">
+        {onReturnToSession && <button type="button" className="m-btn m-btn--quiet" onClick={onReturnToSession}>Back to interview review</button>}
         <header className="pr-top">
           <p className="ml-eyebrow">Practice</p>
           <h1>{mod ? mod.title : 'Hands-on practice'}</h1>

@@ -32,3 +32,8 @@ Run `npm run hosted:preflight` from the repository root before preparing a singl
 5. Verify guard quota/error behavior, production isolation and no auto-deploy. Obtain an explicit go/no-go for the specific staging deployment; this file is not a deployment instruction or approval.
 
 Local evidence: `server/__tests__/hostedStaging.test.ts` generates offline Access signing keys and synthetic staging code/cookie secrets; it checks missing config, wrong code, cookie flags/signature, origin mismatch, missing rate identity and asset/API gating. `server/__tests__/hostedStagingPreflight.test.ts` tests synthetic passing and failing preflight settings. `npm run build`, `npm run typecheck:server` and these offline tests do not prove Cloudflare runtime compatibility, actual workers.dev availability/policy, hosted routing, browser cookie behavior or live Neon behavior. No production or hosted endpoint was contacted.
+
+
+## Workers Builds first deployment
+
+The dedicated card-free Worker builds only `staging/mirror-cardfree`. Both build and deploy commands refuse other branches, and Preview builds remain disabled. Keep the initial Worker gate disabled while verifying the deployment and provider settings.

@@ -34,7 +34,8 @@ export function createNeonStagingApp(config:StagingConfig, test?:{db:OwnedDb; ke
     // Only the bounded text practice flow; all unrelated mutations remain blocked.
     const path=c.req.path, method=c.req.method
     const allowed = (method==='GET' && /^\/api\/(?:health|capabilities|profile|coach-note|practice\/summary|stories|prep-rehearsals|targets(?:\/[0-9a-f-]+)?|interviews(?:\/[0-9a-f-]+)?)$/.test(path)) ||
-      (method==='POST' && (/^\/api\/interviews(?:\/[0-9a-f-]+\/(?:turns|complete|reflect))?$/.test(path) || path==='/api/prep-rehearsals' || path==='/api/rehearsal-feedback' || path==='/api/practice/attempts')) ||
+      (method==='POST' && (/^\/api\/interviews(?:\/[0-9a-f-]+\/(?:turns|complete|reflect))?$/.test(path) || path==='/api/prep-rehearsals' || path==='/api/rehearsal-feedback' || path==='/api/practice/attempts' || path==='/api/onboarding/step')) ||
+      (method==='PUT' && path==='/api/profile') ||
       (method==='PATCH' && /^\/api\/prep-rehearsals\/[0-9a-f-]+\/target$/.test(path))
     if (!allowed) return c.json({error:'staging_feature_unavailable'},503)
     await next()

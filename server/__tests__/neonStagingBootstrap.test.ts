@@ -27,6 +27,16 @@ describe('controlled Neon staging bootstrap',()=>{
    const invited=await app.request('/api/staging/session',{headers:inviteHeaders});expect(invited.status).toBe(200)
    const again=await app.request('/api/staging/session',{headers:inviteHeaders});expect(again.status).toBe(200)
    const identity=owned.forIdentity(issuer,'new-invited');expect((await identity.query('select * from portable_identities')).rows).toHaveLength(1)
+   // A newly invited user has no profile. The First Interview's existing deterministic fallback and profile upsert are now available through the same guarded product API.
+   expect((await app.request('/api/profile',{headers:inviteHeaders})).status).toBe(404)
+   const intro={step:'contract',story:'I joined sessions to orders and checked the counts.',question:'Tell me about a project you are proud of.',answer:'I verified the totals before sharing them.'}
+   const onboarding=await app.request('/api/onboarding/step',{method:'POST',headers:{...inviteHeaders,'Content-Type':'application/json'},body:JSON.stringify(intro)})
+   expect(onboarding.status).toBe(200);const fallback=await onboarding.json() as {source:string;role:string;summary:string};expect(fallback.source).toBe('fallback');expect(fallback.role).toBe('Interview practice');expect(fallback.summary).toContain('I joined sessions to orders')
+   const profile={role:fallback.role,story:intro.story,pressureQuestion:intro.question,pressureAnswer:intro.answer,summary:fallback.summary,focus:'Explain the check',firstQuestion:'How did you check the totals?',resumeText:null,resumeName:null,mode:'text'}
+   const savedProfile=await app.request('/api/profile',{method:'PUT',headers:{...inviteHeaders,'Content-Type':'application/json'},body:JSON.stringify(profile)})
+   expect(savedProfile.status).toBe(200);expect((await (await app.request('/api/profile',{headers:inviteHeaders})).json() as {story:string}).story).toBe(intro.story)
+   expect((await app.request('/api/profile',{headers:{authorization:`Bearer ${await token('bob')}`}})).status).toBe(404)
+   expect((await app.request('/api/onboarding/step',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(intro)})).status).toBe(401)
    expect((await app.request('/api/staging/session',{headers:{authorization:`Bearer ${await token('uninvited')}`}})).status).toBe(401)
    expect((await app.request('/api/staging/session')).status).toBe(401)
    const headers={authorization:`Bearer ${await token('alice')}`,'Content-Type':'application/json','Idempotency-Key':'staging_create_0001'}

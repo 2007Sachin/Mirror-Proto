@@ -19,7 +19,7 @@ export function createHostedApi(c:{siteOrigin:string;databaseUrl:string;authBase
   const p=ctx.req.path,m=ctx.req.method
   if(p==='/api/health' && m==='GET')return ctx.json({status:'ok',mode:'neon-private-staging',voice:{configured:false,provider:'none'}})
   if(p==='/api/staging/session' && m==='GET'){const u=await auth.fromContext(ctx);return u?ctx.json({user:{id:u.id,email:u.email},providers:{google:false}}):ctx.json({error:'unauthenticated'},401)}
-  const allowed=(m==='GET' && /^\/api\/(?:capabilities|profile|coach-note|practice\/summary|stories|prep-rehearsals|targets(?:\/[0-9a-f-]+)?|interviews(?:\/[0-9a-f-]+)?)$/.test(p)) || (m==='POST' && (/^\/api\/interviews(?:\/[0-9a-f-]+\/(?:turns|complete|reflect))?$/.test(p) || p==='/api/prep-rehearsals' || p==='/api/rehearsal-feedback' || p==='/api/practice/attempts')) || (m==='PATCH' && /^\/api\/prep-rehearsals\/[0-9a-f-]+\/target$/.test(p))
+  const allowed=(m==='GET' && /^\/api\/(?:capabilities|profile|coach-note|practice\/summary|stories|prep-rehearsals|targets(?:\/[0-9a-f-]+)?|interviews(?:\/[0-9a-f-]+)?)$/.test(p)) || (m==='POST' && (/^\/api\/interviews(?:\/[0-9a-f-]+\/(?:turns|complete|reflect))?$/.test(p) || p==='/api/prep-rehearsals' || p==='/api/rehearsal-feedback' || p==='/api/practice/attempts' || p==='/api/onboarding/step')) || (m==='PUT' && p==='/api/profile') || (m==='PATCH' && /^\/api\/prep-rehearsals\/[0-9a-f-]+\/target$/.test(p))
   if(!allowed)return ctx.json({error:'staging_feature_unavailable'},503)
   await next()
  })

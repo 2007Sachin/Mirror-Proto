@@ -110,7 +110,7 @@ function scanToday(where: string, html: string): string[] {
   return texts.flatMap(t => [...BANNED, ...TODAY_ONLY].flatMap(([name, re]) => { const m = re.exec(t); return m && !allowlist.some(e => e.where.test(where) && e.pattern.test(m[0])) ? [`${where} [${name}] "${m[0]}" in: ${t.slice(0, 90)}`] : [] }))
 }
 const noop2 = () => {}
-const todayProps = { busy: false, onStart: noop2, onContinue: noop2, onLetGo: noop2, onScreen: noop2, onOpenStories: noop2, onReplay: noop2, onOpenItem: noop2, onOpenTarget: noop2, onAddTarget: noop2, onFirstInterview: noop2, onOpenReplays: noop2, onSayItAgain: noop2 }
+const todayProps = { busy: false, onStart: noop2, onContinue: noop2, onLetGo: noop2, onScreen: noop2, onOpenStories: noop2, onReplay: noop2, onOpenItem: noop2, onOpenTarget: noop2, onAddTarget: noop2, onFirstInterview: noop2, onEditPractice: noop2, onOpenReplays: noop2, onSayItAgain: noop2 }
 async function renderTodayHtml(d: TodayData) {
   todayHook.data = d
   const { default: Today } = await import(/* @vite-ignore */ ['./pages/', 'Today'].join('')) // needs C; imported here so the other copy tests do not depend on it

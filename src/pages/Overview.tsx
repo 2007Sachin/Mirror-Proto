@@ -294,7 +294,7 @@ export default function Overview({ profile, busy, onStart, onContinue, onLetGo, 
           {sessionsFailed && <p className="today-why" role="status">Could not load your recent sessions. Refresh to try again.</p>}
           {noteState === 'none' && (
             <>
-              <h2 id="coach-title">Your first interview is ready.</h2>
+              <h2 id="coach-title">Your first practice is ready.</h2>
               {profile && <p className="today-why">It starts with {profile.focus}.</p>}
             </>
           )}

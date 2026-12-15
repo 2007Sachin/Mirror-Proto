@@ -54,6 +54,20 @@ describe('hero branches', () => {
     expect(m.hero.kind).toBe('first')
     expect(m.hero.primary.action).toEqual({ type: 'firstInterview' })
   })
+  it('uses the new user\'s SQL preference for a real starter exercise', () => {
+    const input = { ...empty, profile: { role: 'Data Analyst', story: '', pressureQuestion: '', pressureAnswer: '', summary: 'Practice preferences: Data Analyst; SQL.', focus: 'SQL', firstQuestion: 'What would you check first in a SQL query that returned unexpected totals?', resumeText: null, resumeName: null, mode: 'text' as const }, interviews: [], summary: { items: [], days: [] }, targets: [], stories: [], tracks }
+    expect(buildToday(input, now).isNewUser).toBe(true)
+    const hero = buildToday(input, now).hero
+    expect(hero).toMatchObject({ kind: 'sql', title: 'Top customer in each country' })
+    expect(hero.primary).toEqual({ label: 'Start SQL practice', action: { type: 'openItem', itemId: 'sql-1' } })
+  })
+  it('routes a new interview-answer preference to a deliberate typed mock start', () => {
+    const input = { ...empty, profile: { ...profile, role: 'Business Analyst', story: '', pressureAnswer: '', focus: 'Interview answers', summary: 'Practice preferences: Business Analyst; Interview answers.' }, interviews: [], summary: { items: [], days: [] }, targets: [], stories: [], tracks }
+    const hero = buildToday(input, now).hero
+    expect(hero.title).toBe('Practise interview answers for Business Analyst')
+    expect(hero.primary).toEqual({ label: 'Start practice', action: { type: 'startQuestion', question: profile.firstQuestion, speak: false } })
+    expect(hero.why).toContain('typed interview')
+  })
   it('lists the next two applicable branches as alternates, in order', () => {
     const m = buildToday({ ...rich, targets: [target('2026-11-12')] }, now)
     expect(m.hero.kind).toBe('screening')

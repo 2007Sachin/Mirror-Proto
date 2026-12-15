@@ -22,13 +22,18 @@ afterEach(() => { cleanup(); vi.useRealTimers() })
 const fn = () => vi.fn()
 const props = (extra: Partial<TodayProps> = {}): TodayProps => ({
   busy: false, onStart: fn(), onContinue: fn(), onLetGo: fn(), onScreen: fn(), onOpenStories: fn(), onReplay: fn(), onOpenItem: fn(),
-  onOpenTarget: fn(), onAddTarget: fn(), onFirstInterview: fn(), onOpenReplays: fn(), onSayItAgain: fn(), ...extra,
+  onOpenTarget: fn(), onAddTarget: fn(), onFirstInterview: fn(), onEditPractice: fn(), onOpenReplays: fn(), onSayItAgain: fn(), ...extra,
 })
 const show = (d: TodayData, p = props()) => { hook.data = d; return { p, ...render(<Today {...p} />) } }
 const filled = (c: HTMLElement) => c.querySelectorAll('.m-btn:not(.m-btn--quiet)')
 const group = (name: RegExp) => screen.getByText(name).parentElement as HTMLElement
 
 describe('Today: new user', () => {
+  it('gives an existing profile a direct way to change practice setup', () => {
+    const p = props(); show(newUser, p)
+    fireEvent.click(screen.getByRole('button', { name: 'Change practice setup' }))
+    expect(p.onEditPractice).toHaveBeenCalledOnce()
+  })
   it('has one filled primary, a Set up card with three rows, and no "0"', () => {
     const { container } = show(newUser)
     expect(filled(container)).toHaveLength(1)

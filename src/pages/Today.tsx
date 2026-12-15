@@ -44,6 +44,7 @@ function TodayBody({ busy, refresh, ...cb }: TodayProps & { refresh: () => void 
         <Header model={model} now={now} loading={settling} />
         <div className="today-stack">
           {settling ? <HeroLoading /> : <Hero model={model} busy={busy} run={run} />}
+          {input.profile && <button type="button" className="today-edit-setup" onClick={cb.onEditPractice}>Change practice setup</button>}
 
           {status.comingUp === 'loading' ? <Skeleton id="today-up-h" title="Coming up" line="Checking your dates…" />
             : status.comingUp === 'error' ? <SectionError id="today-up-h" title="Coming up" what="your dates" />

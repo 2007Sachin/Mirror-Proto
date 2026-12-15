@@ -12,12 +12,12 @@ function parts(role: string): { job: string; round: string | null } {
   return { job: job.trim() || 'this role', round: round?.trim().toLowerCase() || null }
 }
 
-/** A warm opening that says who is asking, what this is, and that nothing is scored, then the first question. */
+/** A warm opening that says who is asking, and names the role when it is known, then the first question. */
 export function greet(role: string, firstQuestion: string): string {
   if (GREETED.test(firstQuestion.trim())) return firstQuestion
   const { job, round } = parts(role)
   const what = GENERIC.test(job) ? 'today' : round ? `for this ${round} for the ${job} role` : `for the ${job} role`
-  return `Hi, thanks for making time today. I'm MIRROR, and I'll be interviewing you ${what}. Nothing here is scored, so take your time and answer as you would in the real interview. Let's start. ${firstQuestion}`
+  return `Hi, thanks for making time today. I'm MIRROR, and I'll be interviewing you ${what}. Let's start. ${firstQuestion}`
 }
 
 const BRIDGES = ['Thanks for walking me through that.', "That's helpful context.", 'Understood, thank you.', 'I appreciate the detail.']

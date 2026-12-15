@@ -369,9 +369,9 @@ export function buildApp(deps: AppDeps): Hono {
     // A practice round started from a Target keeps the job's id, so the Director can aim follow-ups at that job's gaps (director/state.ts).
     if (body.targetId) await loadTarget(repo, workspace, body.targetId)
     // A practice opens like a real interview: a greeting and "tell me about yourself", then the question this practice is really about.
-    // The very first one, right after onboarding, skips the warm-up: the person just said who they are, so it greets and goes to its question.
+    // Only legacy onboarding that captured an introduction can replace the interview warm-up.
     const main = body.openingQuestion ?? (queued ? profile.firstQuestion : await firstQuestion(profile, body.role, body.industry))
-    const warm = body.warmUp === true && !queued
+    const warm = body.warmUp === true && !(queued && profile.story.trim())
     const intro = greet(body.role, warm ? warmUp(body.role) : main)
     const interview = await repo.createInterview(workspace, {
       role: body.role,

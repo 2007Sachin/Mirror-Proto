@@ -63,6 +63,7 @@ export function buildToday(input: TodayInput, now: Date): TodayModel {
   const isNewUser =
     interviews !== null && summary !== null && targets !== null && stories !== null &&
     !input.rehearsal && !interviews.some(i => i.status === 'completed') && attemptedItems.length === 0 && targets.length === 0 && stories.length === 0
+  const hasPracticePreferences = isNewUser && profile?.summary?.startsWith('Practice preferences:') === true && profile.story === '' && profile.pressureAnswer === ''
 
   // ---- hero branches, in priority order ----
   const resume = (): Hero | null => {
@@ -115,11 +116,26 @@ export function buildToday(input: TodayInput, now: Date): TodayModel {
     return { kind: 'sql', kindLabel: `${TRACK_LABEL[item.track] ?? tr?.title ?? 'practice'} exercise`, minutes: item.minutes, title: item.title, why: rec.reason,
       primary: link('Open this exercise', { type: 'openItem', itemId: item.id }), secondary: null }
   }
-  const firstQ = (): Hero | null => (profile?.firstQuestion?.trim() ? spoken(profile.firstQuestion.trim(), 'This is the question your first interview pointed to.') : null)
-  const first = (): Hero => ({ kind: 'first', kindLabel: 'your first interview', minutes: 10, title: 'Your first interview',
-    why: 'A short conversation so MIRROR can suggest what to practise.', primary: link('Begin', { type: 'firstInterview' }), secondary: null })
+  const firstQ = (): Hero | null => {
+    const generic = profile?.role === 'Interview practice' || profile?.role === 'Just exploring'
+    if (hasPracticePreferences && profile?.focus === 'SQL') {
+      const starter = catalog.filter(item => item.track === 'sql').sort((a, b) => a.level - b.level)[0]
+      if (starter) return { kind: 'sql', kindLabel: 'SQL exercise', minutes: starter.minutes, title: starter.title,
+        why: 'Start with a short SQL exercise in your browser.',
+        primary: link('Start SQL practice', { type: 'openItem', itemId: starter.id }), secondary: null }
+    }
+    if (!profile?.firstQuestion?.trim()) return null
+    if (hasPracticePreferences) return { kind: 'spoken', kindLabel: 'typed interview', minutes: 10, title: generic ? 'Practise interview answers' : `Practise interview answers for ${profile.role}`,
+      why: generic ? 'Start with a short typed interview.' : 'Start with a short typed interview for this role.',
+      primary: link('Start practice', { type: 'startQuestion', question: profile.firstQuestion.trim(), speak: false }), secondary: null }
+    return spoken(profile.firstQuestion.trim(), 'This is the question your first interview pointed to.')
+  }
+  const first = (): Hero => ({ kind: 'first', kindLabel: 'practice setup', minutes: 2, title: 'Choose a starting point',
+    why: 'Set a role and focus for your first recommendation. You can skip this for general practice.', primary: link('Set up practice', { type: 'firstInterview' }), secondary: null })
 
-  const order = isNewUser ? [resume, warmup, screening, rehearsal, coach, firstQ] : [resume, warmup, screening, rehearsal, coach, replay, practice, firstQ]
+  const order = isNewUser
+    ? hasPracticePreferences ? [resume, warmup, screening, rehearsal, firstQ, coach] : [resume, warmup, screening, rehearsal, coach, firstQ]
+    : [resume, warmup, screening, rehearsal, coach, replay, practice, firstQ]
   const heroes = order.map(f => f()).filter((h): h is Hero => h !== null)
   const hero = heroes[0] ?? first()
   const rest = heroes.length ? heroes.slice(1) : []

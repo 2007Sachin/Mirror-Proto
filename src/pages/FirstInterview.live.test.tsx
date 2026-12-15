@@ -2,43 +2,82 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-const chunks: ((c: Int16Array) => void)[] = []
-vi.mock('../voice/audioCapture', () => ({
-  AudioCapture: class { constructor(o: { onChunk: (c: Int16Array) => void }) { chunks.push(o.onChunk) } async start() {} stop() {} },
-  pcm16ToBytes: (c: Int16Array) => new Uint8Array(c.buffer),
-}))
-const transcribe = vi.fn()
-vi.mock('../lib/api', () => ({ api: { transcribe: (...a: unknown[]) => transcribe(...a), onboardingStep: vi.fn(), saveProfile: vi.fn() } }))
-
+const mocked = vi.hoisted(() => ({ saveProfile: vi.fn() }))
+vi.mock('../lib/api', () => ({ api: { saveProfile: mocked.saveProfile } }))
+const saveProfile = mocked.saveProfile
 import FirstInterview from './FirstInterview'
 
-describe('FirstInterview live transcript', () => {
-  beforeEach(() => { vi.useFakeTimers({ shouldAdvanceTime: true }); transcribe.mockReset(); chunks.length = 0 })
-  afterEach(() => { cleanup(); vi.useRealTimers() })
+describe('first practice setup', () => {
+  beforeEach(() => { saveProfile.mockReset(); sessionStorage.clear() })
+  afterEach(() => cleanup())
 
-  it('adds what you said to the box every few seconds while you are still speaking', async () => {
-    transcribe.mockResolvedValueOnce({ text: 'I am a data analyst' }).mockResolvedValueOnce({ text: 'moving into product' })
-    render(<FirstInterview onDone={() => {}} onBack={() => {}} />)
-    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Speak instead' })) })
-    const loud = new Int16Array(8000).fill(4000)
-    await act(async () => { chunks[0](loud); await vi.advanceTimersByTimeAsync(3600) })
-    expect((screen.getByLabelText('About you') as HTMLTextAreaElement).value).toContain('I am a data analyst')
-    await act(async () => { chunks[0](loud); await vi.advanceTimersByTimeAsync(3600) })
-    expect((screen.getByLabelText('About you') as HTMLTextAreaElement).value).toContain('moving into product')
-    expect(transcribe).toHaveBeenCalledTimes(2)
-  })
-})
-
-describe('FirstInterview leaving', () => {
-  it('shows Back and Skip for now, and skipping saves a starter profile and moves on', async () => {
-    const saveProfile = (await import('../lib/api')).api.saveProfile as unknown as ReturnType<typeof vi.fn>
+  it('saves role and focus as profile preferences without inventing transcript text', async () => {
     saveProfile.mockResolvedValue(undefined)
-    const onDone = vi.fn(); const onBack = vi.fn()
-    render(<FirstInterview onDone={onDone} onBack={onBack} />)
-    fireEvent.click(screen.getByRole('button', { name: 'Back' }))
-    expect(onBack).toHaveBeenCalled()
-    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Skip for now' })) })
+    const onDone = vi.fn()
+    render(<FirstInterview onDone={onDone} onBack={() => {}} />)
+    expect(screen.getByRole('heading', { name: 'Set up your practice' })).toBeTruthy()
+    fireEvent.click(screen.getByLabelText('Data Analyst'))
+    fireEvent.click(screen.getByLabelText('SQL'))
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Continue' })) })
+    expect(saveProfile).toHaveBeenCalledWith(expect.objectContaining({ role: 'Data Analyst', focus: 'SQL', story: '', pressureQuestion: '', pressureAnswer: '', mode: 'text' }))
+    expect(onDone).toHaveBeenCalledWith(expect.objectContaining({ role: 'Data Analyst', focus: 'SQL' }), true)
+  })
+
+  it('queues a role-specific question when interview answers are the focus', async () => {
+    saveProfile.mockResolvedValue(undefined)
+    render(<FirstInterview onDone={() => {}} onBack={() => {}} />)
+    fireEvent.click(screen.getByLabelText('Product Analyst'))
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Continue' })) })
+    expect(saveProfile).toHaveBeenCalledWith(expect.objectContaining({ role: 'Product Analyst', firstQuestion: expect.stringContaining('product metric') }))
+  })
+
+  it('allows custom role names', async () => {
+    saveProfile.mockResolvedValue(undefined)
+    const onDone = vi.fn()
+    render(<FirstInterview onDone={onDone} onBack={() => {}} />)
+    fireEvent.click(screen.getByLabelText('Other'))
+    fireEvent.change(screen.getByLabelText('Role name'), { target: { value: 'Operations Analyst' } })
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Continue' })) })
+    expect(saveProfile).toHaveBeenCalledWith(expect.objectContaining({ role: 'Operations Analyst', firstQuestion: expect.stringContaining('project') }))
+  })
+
+  it('offers a no-role option for people still exploring', async () => {
+    saveProfile.mockResolvedValue(undefined)
+    render(<FirstInterview onDone={() => {}} onBack={() => {}} />)
+    fireEvent.click(screen.getByLabelText('Just exploring'))
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Continue' })) })
     expect(saveProfile).toHaveBeenCalledWith(expect.objectContaining({ role: 'Interview practice' }))
-    expect(onDone).toHaveBeenCalledWith(expect.objectContaining({ focus: 'Getting started' }), true)
+  })
+
+  it('saves general setup on Skip for now without a fake introduction', async () => {
+    saveProfile.mockResolvedValue(undefined)
+    const onDone = vi.fn()
+    render(<FirstInterview onDone={onDone} onBack={() => {}} />)
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Skip for now' })) })
+    expect(saveProfile).toHaveBeenCalledWith(expect.objectContaining({ role: 'Interview practice', focus: 'Getting started', story: '', pressureAnswer: '' }))
+    expect(onDone).toHaveBeenCalled()
+  })
+
+  it('keeps choices after save failure and restores the non-sensitive draft after remount', async () => {
+    saveProfile.mockRejectedValueOnce(new Error('offline'))
+    const first = render(<FirstInterview onDone={() => {}} onBack={() => {}} />)
+    fireEvent.click(screen.getByLabelText('Business Analyst'))
+    fireEvent.click(screen.getByLabelText('SQL'))
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Continue' })) })
+    expect(screen.getByRole('alert').textContent).toContain('Your choices are still here')
+    first.unmount()
+    render(<FirstInterview onDone={() => {}} onBack={() => {}} />)
+    expect((screen.getByLabelText('Business Analyst') as HTMLInputElement).checked).toBe(true)
+    expect((screen.getByLabelText('SQL') as HTMLInputElement).checked).toBe(true)
+  })
+
+  it('prepopulates saved selections for editing and preserves existing candidate data', async () => {
+    saveProfile.mockResolvedValue(undefined)
+    const existing = { role: 'Data Analyst', focus: 'Interview answers', story: 'Existing story', pressureQuestion: 'Question', pressureAnswer: 'Answer', summary: 'Existing summary', firstQuestion: 'Tell me about yourself?', resumeText: 'Existing CV', resumeName: 'cv.pdf', mode: 'text' as const }
+    render(<FirstInterview initialProfile={existing} onDone={() => {}} onBack={() => {}} />)
+    expect((screen.getByLabelText('Data Analyst') as HTMLInputElement).checked).toBe(true)
+    fireEvent.click(screen.getByLabelText('Product Analyst'))
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Continue' })) })
+    expect(saveProfile).toHaveBeenCalledWith(expect.objectContaining({ role: 'Product Analyst', story: 'Existing story', pressureAnswer: 'Answer', summary: 'Existing summary', firstQuestion: 'Tell me about yourself?', resumeText: 'Existing CV' }))
   })
 })

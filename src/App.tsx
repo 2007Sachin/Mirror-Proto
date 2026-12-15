@@ -637,11 +637,12 @@ useEffect(() => {
 
   if (view === 'firstInterview') {
     return <FirstInterview
-      onBack={() => go('home')}
+      initialProfile={profile}
+      onBack={() => go(profile ? 'workspace' : 'home')}
       onDone={(p, saved) => {
         profileFresh.current = true
         setProfile(p); setProfileStatus('ready'); setRole(p.role); setVoiceMode(p.mode === 'voice')
-        if (!saved) notify('Your first interview is ready, but it could not be saved to the practice server.')
+        if (!saved) notify('Your practice setup is ready, but it could not be saved to the practice server.')
         go('workspace')
       }}
     />
@@ -712,6 +713,7 @@ useEffect(() => {
           onOpenTarget={id => { setTargetId(id); go('targets', false, id) }}
           onAddTarget={() => { setTargetId('new'); go('targets', false, 'new') }}
           onFirstInterview={() => go('firstInterview')}
+          onEditPractice={() => go('firstInterview')}
         />)}
       {view === 'screen' && sessionId && <ScreenDebriefPage interviewId={sessionId} onDone={() => { setScreen(null); go('workspace') }} />}
       {view === 'practice' && <Practice initialItemId={practiceItem} onInitialConsumed={() => setPracticeItem(null)} onReturnToSession={returnReportId ? () => { setSessionId(returnReportId); setReturnReportId(null); goBack() } : undefined} />}

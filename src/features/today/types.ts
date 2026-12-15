@@ -152,6 +152,7 @@ export interface TodayProps {
   onOpenTarget: (targetId: string | null) => void
   onAddTarget: () => void
   onFirstInterview: () => void
+  onEditPractice: () => void
   /** Opens the replays (Practice) at the first due item, or the Practice page when null. */
   onOpenReplays: (itemId: string | null) => void
   onSayItAgain: (interviewId: string, questionIndex: number) => void

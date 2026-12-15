@@ -19,9 +19,10 @@ export const onboardingStepSchema = z.discriminatedUnion('step', [
 
 export const profileSchema = z.object({
   role: long(120),
-  story: long(5000),
-  pressureQuestion: long(500),
-  pressureAnswer: long(5000),
+  // Preference-only profiles intentionally have no invented interview transcript.
+  story: z.string().max(5000),
+  pressureQuestion: z.string().max(500),
+  pressureAnswer: z.string().max(5000),
   summary: long(800),
   focus: long(300),
   firstQuestion: z.string().trim().min(8).max(500),

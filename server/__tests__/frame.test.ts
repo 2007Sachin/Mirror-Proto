@@ -3,11 +3,11 @@ import { j, makeApp, WS } from './helpers.js'
 import { bridge, greet, stripLead, warmUp } from '../domain/frame.js'
 
 describe('interview frame', () => {
-  it('greets before the first question, naming the job and round, and says nothing is scored', () => {
+  it('greets before the first question, naming the job and round without unneeded reassurance', () => {
     const g = greet('Data Analyst · Behavioural round', 'Tell me about a time you led.')
     expect(g).toMatch(/^Hi, thanks for making time/)
     expect(g).toContain('for this behavioural round for the Data Analyst role')
-    expect(g).toContain('Nothing here is scored')
+    expect(g).not.toContain('Nothing here is scored')
     expect(g.endsWith('Tell me about a time you led.')).toBe(true)
     expect(greet('Analyst', 'Hello there. Ready?')).toBe('Hello there. Ready?')
     // the starter profile has no real job: no "Interview practice role"

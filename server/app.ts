@@ -2,8 +2,8 @@ import { Hono } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
 import { cors } from 'hono/cors'
 import { createClient } from '@supabase/supabase-js'
-import type { Env } from './config.js'
-import { isNimConfigured, isSarvamConfigured, isSupabaseConfigured } from './config.js'
+import type { Env } from './env-core.js'
+import { isNimConfigured, isSarvamConfigured, isSupabaseConfigured } from './env-core.js'
 import { FALLBACK_QUESTIONS, totalFor } from './domain/questions.js'
 import { configureRoom, interviewContext, nextFollowUp, persistFollowUp as persistFollowUpDomain } from './domain/followUp.js'
 import { fallbackNotes, focusLabel } from './domain/fallbacks.js'
@@ -46,6 +46,10 @@ export interface AppDeps {
   auth: AuthProvider
   /** Builds the per-request repository for that user. */
   repoFor: RepoFactory
+  /** Optional local-only atomic experiment; absent in default runtimes. */
+  atomicInterview?: { create(userId: string, key: string | undefined, body: z.infer<typeof createInterviewSchema>): Promise<unknown>; turn(userId: string, interviewId: string, key: string | undefined, body: z.infer<typeof addTurnSchema>): Promise<unknown> }
+  /** Optional local-only durable attempt experiment. */
+  atomicAttempt?: (userId: string, key: string | undefined, input: import('./repo/types.js').PracticeAttemptInput) => Promise<{id:string}>
   /** Tests inject a fake Supabase client for the /auth routes. */
   authClientFactory?: AuthClientFactory
   provider?: ReflectionProvider | null
@@ -56,6 +60,8 @@ export interface AppDeps {
   stt?: SttProvider
   /** Clock for a screen's time cap; tests move it. Defaults to Date.now. */
   now?: () => number
+  /** Keep request-scoped background work alive on runtimes that require it. */
+  waitUntil?: (promise: Promise<unknown>) => void
 }
 
 const startedAt = Date.now()
@@ -331,6 +337,7 @@ export function buildApp(deps: AppDeps): Hono {
   api.post('/interviews', async c => {
     const repo = c.get('repo')
     const body = createInterviewSchema.parse(await c.req.json().catch(() => ({})))
+    if (deps.atomicInterview) return c.json(await deps.atomicInterview.create(c.get('workspace'), c.req.header('Idempotency-Key'), body), 201)
     // The First Interview queues a personalised opener for the FIRST interview in the role it was built for.
     const workspace = c.get('workspace')
     const profile = await repo.getProfile(workspace)
@@ -405,6 +412,7 @@ export function buildApp(deps: AppDeps): Hono {
     const workspace = c.get('workspace')
     const interviewId = c.req.param('id')
     const body = addTurnSchema.parse(await c.req.json().catch(() => ({})))
+    if (deps.atomicInterview) return c.json(await deps.atomicInterview.turn(workspace, interviewId, c.req.header('Idempotency-Key'), body), 201)
     const idemKey = c.req.header('Idempotency-Key')
     const idemStoreKey = `${workspace}:${interviewId}:${idemKey ?? ''}`
 
@@ -739,6 +747,7 @@ export function buildApp(deps: AppDeps): Hono {
   api.post('/practice/attempts', async c => {
     const repo = c.get('repo')
     const body = attemptSchema.parse(await c.req.json().catch(() => ({})))
+    if (deps.atomicAttempt) return c.json(await deps.atomicAttempt(c.get('workspace'), c.req.header('Idempotency-Key'), body), 201)
     const row = await repo.addPracticeAttempt(c.get('workspace'), body)
     return c.json({ id: row.id }, 201)
   })
@@ -756,7 +765,9 @@ export function buildApp(deps: AppDeps): Hono {
     const target = await repo.createTarget(workspace, { ...body, interviewDate: body.interviewDate ?? null })
     // ponytail: in-process background job; a server restart mid-scout leaves 'scouting'. Move to a queue if that matters.
     // The request's repo and workspace are captured here: nothing reads the context after the response.
-    void runScout(repo, workspace, target)
+    const scout = runScout(repo, workspace, target)
+    if (deps.waitUntil) deps.waitUntil(scout)
+    else void scout
     return c.json(target, 201)
   })
 
@@ -888,6 +899,9 @@ export function buildApp(deps: AppDeps): Hono {
       origin: ['http://localhost:3000', 'http://localhost:5173'],
     }),
   )
+  // Authentication bodies are bounded before JSON parsing in both Node and Worker runtimes.
+  app.use('/auth/*', bodyLimit({ maxSize: 64 * 1024, onError: c => c.json({ error: 'payload_too_large' }, 413) }))
+  app.use('/api/auth/*', bodyLimit({ maxSize: 64 * 1024, onError: c => c.json({ error: 'payload_too_large' }, 413) }))
   registerAuthRoutes(app, { env, auth, repoFor, clientFactory: deps.authClientFactory }) // outside the guarded groups: this is how a caller signs in
   app.route('/api', api)
   app.route('/', api)

@@ -24,3 +24,7 @@ dist-ssr
 *.sln
 *.sw?
 *.stackdump
+
+.wrangler
+.wrangler-dry-run
+.dev.vars*

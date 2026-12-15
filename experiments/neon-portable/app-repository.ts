@@ -1,0 +1,53 @@
+// Local-only bounded Repository adapter. It is never registered in the production factory.
+// Every unsupported operation throws rather than silently switching to memory.
+import { AppError } from '../../server/middleware/errors.js'
+import type { Sql, VerifiedIdentity } from './repository.js'
+import type { Repository, InterviewRow, TurnRow, CreateInterviewInput, AddTurnInput, SaveReflectionInput, ReflectionRow, ProfileInput, PracticeAttemptInput, PracticeAttemptRow, PrepRehearsalInput, StoryRow, Target } from '../../server/repo/types.js'
+type Row = { id: string; role: string; industry: string | null; status: InterviewRow['status']; asked_questions: string[]; created_at: Date | string; question_cap: number | null; target_id: string | null }
+type Turn = { id: string; interview_id: string; question_index: number; question: string; answer: string; transcript_source: TurnRow['transcriptSource']; created_at: Date | string }
+const iso = (d: Date | string) => new Date(d).toISOString()
+export function localProductRepository(db: Sql, identity: VerifiedIdentity, workspace: string): Repository {
+  async function user(w: string) {
+    if (w !== workspace) throw Error('identity_scope_mismatch')
+    const r = await db.query<{user_id: string}>('select user_id from portable_identities where issuer=$1 and subject=$2', [identity.issuer, identity.subject])
+    if (!r.rows[0]) throw Error('identity_not_found')
+    return r.rows[0].user_id
+  }
+  const interview = (r: Row): InterviewRow => ({ id:r.id, workspaceId:workspace, role:r.role, industry:r.industry, status:r.status, askedQuestions:r.asked_questions, createdAt:iso(r.created_at), kind:'practice', questionCap:r.question_cap, targetId:r.target_id })
+  const turn = (r: Turn): TurnRow => ({ id:r.id, interviewId:r.interview_id, workspaceId:workspace, questionIndex:r.question_index, question:r.question, answer:r.answer, transcriptSource:r.transcript_source, createdAt:iso(r.created_at) })
+  const getInterview = async (w:string,id:string) => { const uid=await user(w); const r=await db.query<Row>('select * from portable_interviews where id=$1::uuid and user_id=$2::uuid',[id,uid]); return r.rows[0] ? interview(r.rows[0]) : null }
+  const supported = {
+    async ensureWorkspace(w:string) { const uid=await user(w); await db.query('insert into portable_workspaces(user_id) values($1::uuid) on conflict do nothing',[uid]) },
+    async getProfile(w:string) { const uid=await user(w);const r=await db.query<{data:ProfileInput;created_at:string}>('select data,created_at from portable_profiles where user_id=$1::uuid',[uid]);const x=r.rows[0];return x ? {...x.data,workspaceId:w,createdAt:iso(x.created_at)} : null },
+    async saveProfile(w:string,input:ProfileInput) { const uid=await user(w);const r=await db.query<{data:ProfileInput;created_at:string}>('insert into portable_profiles(user_id,data) values($1::uuid,$2::jsonb) on conflict(user_id) do update set data=excluded.data returning data,created_at',[uid,JSON.stringify(input)]);return {...r.rows[0].data,workspaceId:w,createdAt:iso(r.rows[0].created_at)} },
+    async listPrepRehearsals(w:string) { const uid=await user(w);const r=await db.query<{id:string;data:PrepRehearsalInput;target_id:string|null;created_at:string}>('select * from portable_rehearsals where user_id=$1::uuid order by created_at desc',[uid]);return r.rows.map(x=>({...x.data,id:x.id,targetId:x.target_id,createdAt:iso(x.created_at)})) },
+    async createPrepRehearsal(w:string,input:PrepRehearsalInput) { const uid=await user(w);const inserted=await db.query<{id:string;data:PrepRehearsalInput;target_id:string|null;created_at:string}>('insert into portable_rehearsals(id,user_id,data) values($1::uuid,$2::uuid,$3::jsonb) on conflict(id) do nothing returning *',[input.id,uid,JSON.stringify(input)]);const found=inserted.rows[0] ? inserted : await db.query<{id:string;data:PrepRehearsalInput;target_id:string|null;created_at:string}>('select * from portable_rehearsals where id=$1::uuid and user_id=$2::uuid',[input.id,uid]);const x=found.rows[0];if(!x) throw new AppError(409,'rehearsal_id_conflict');return {rehearsal:{...x.data,id:x.id,targetId:x.target_id,createdAt:iso(x.created_at)},created:inserted.rows.length>0} },
+    async linkPrepRehearsal(w:string,id:string,targetId:string|null) { const uid=await user(w);const r=await db.query<{id:string;data:PrepRehearsalInput;target_id:string|null;created_at:string}>('update portable_rehearsals set target_id=$3::uuid where id=$1::uuid and user_id=$2::uuid and ($3::uuid is null or exists(select 1 from portable_targets where id=$3::uuid and user_id=$2::uuid)) returning *',[id,uid,targetId]);const x=r.rows[0];return x ? {...x.data,id:x.id,targetId:x.target_id,createdAt:iso(x.created_at)} : null },
+    async addPracticeAttempt(w:string,input:PracticeAttemptInput) { const uid=await user(w);const r=await db.query<{id:string;data:PracticeAttemptInput;created_at:string}>('insert into portable_attempts(user_id,data) values($1::uuid,$2::jsonb) returning *',[uid,JSON.stringify(input)]);const x=r.rows[0];return {...x.data,id:x.id,createdAt:iso(x.created_at)} },
+    async getPracticeAttempts(w:string,sinceIso?:string) { const uid=await user(w);const r=await db.query<{id:string;data:PracticeAttemptInput;created_at:string}>('select * from portable_attempts where user_id=$1::uuid and ($2::timestamptz is null or created_at >= $2::timestamptz) order by created_at limit 5000',[uid,sinceIso ?? null]);return r.rows.map(x=>({...x.data,id:x.id,createdAt:iso(x.created_at)})) },
+    async getReflection(w:string,id:string) { const uid=await user(w); const r=await db.query<{id:string;interview_id:string;role:string;evidence:ReflectionRow['evidence'];focus:string;suggestion:string|null;model:string;created_at:string}>('select * from portable_reflections where interview_id=$1::uuid and user_id=$2::uuid',[id,uid]); const x=r.rows[0]; return x ? {id:x.id,interviewId:x.interview_id,workspaceId:w,role:x.role,readinessLabel:null,readinessRange:null,evidence:x.evidence,focus:x.focus,suggestion:x.suggestion,model:x.model,createdAt:iso(x.created_at)} : null },
+    async saveReflection(w:string,input:SaveReflectionInput) { const uid=await user(w); const r=await db.query<{id:string;interview_id:string;role:string;evidence:ReflectionRow['evidence'];focus:string;suggestion:string|null;model:string;created_at:string}>('insert into portable_reflections(user_id,interview_id,role,evidence,focus,suggestion,model) select $1::uuid,id,$3,$4::jsonb,$5,$6,$7 from portable_interviews where id=$2::uuid and user_id=$1::uuid on conflict(interview_id) do update set evidence=excluded.evidence,focus=excluded.focus,suggestion=excluded.suggestion,model=excluded.model returning *',[uid,input.interviewId,input.role,JSON.stringify(input.evidence),input.focus,input.suggestion,input.model]);const x=r.rows[0];if(!x) throw Error('interview_not_found');return {id:x.id,interviewId:x.interview_id,workspaceId:w,role:x.role,readinessLabel:null,readinessRange:null,evidence:x.evidence,focus:x.focus,suggestion:x.suggestion,model:x.model,createdAt:iso(x.created_at)} },
+    async listTargets(w:string) { const uid=await user(w); const r=await db.query<{id:string;company:string;role:string;interview_date:string|null;jd:string;status:Target['status'];skills:Target['skills'];rounds:Target['rounds'];events:Target['events'];debriefs:Target['debriefs'];next_step:string|null;created_at:string}>('select * from portable_targets where user_id=$1::uuid order by created_at desc',[uid]); return r.rows.map(x=>({id:x.id,company:x.company,role:x.role,interviewDate:x.interview_date,jd:x.jd,status:x.status,skills:x.skills,rounds:x.rounds,events:x.events,debriefs:x.debriefs,nextStep:x.next_step,createdAt:iso(x.created_at)})) },
+    async getTarget(w:string,id:string) { const all=await supported.listTargets(w); return all.find(x=>x.id===id) ?? null },
+    async listStories(w:string) { const uid=await user(w); const r=await db.query<{data:StoryRow}>('select data from portable_stories where user_id=$1::uuid',[uid]);return r.rows.map(x=>x.data) },
+    async createInterview(w:string,input:CreateInterviewInput) {
+      const uid=await user(w)
+      if (input.kind === 'screen' || input.targetId) throw Error('unsupported_local_fixture')
+      const qs=input.askedQuestions?.length ? input.askedQuestions : [input.openingQuestion]
+      const r=await db.query<Row>('insert into portable_interviews(user_id,role,industry,opening_question,asked_questions,question_cap) values($1::uuid,$2,$3,$4,$5::jsonb,$6) returning *',[uid,input.role,input.industry ?? null,input.openingQuestion,JSON.stringify(qs),input.questionCap ?? null])
+      return interview(r.rows[0])
+    },
+    getInterview,
+    async listInterviews(w:string) { const uid=await user(w); const r=await db.query<Row>('select * from portable_interviews where user_id=$1::uuid order by created_at desc',[uid]); return r.rows.map(interview) },
+    async listInterviewsByRole(w:string,role:string) { const uid=await user(w); const r=await db.query<Row>('select * from portable_interviews where user_id=$1::uuid and role=$2',[uid,role]); return r.rows.map(interview) },
+    async getTurns(w:string,id:string) { const uid=await user(w); const r=await db.query<Turn>('select * from portable_turns where interview_id=$1::uuid and user_id=$2::uuid order by question_index',[id,uid]); return r.rows.map(turn) },
+    async addTurn(w:string,id:string,input:AddTurnInput) {
+      const uid=await user(w)
+      const r=await db.query<Turn>('insert into portable_turns(user_id,interview_id,question_index,question,answer,transcript_source) select $1::uuid,id,$3,$4,$5,$6 from portable_interviews where id=$2::uuid and user_id=$1::uuid returning *',[uid,id,input.questionIndex,input.question,input.answer,input.transcriptSource])
+      if (!r.rows[0]) throw Error('interview_not_found'); return turn(r.rows[0])
+    },
+    async appendAskedQuestion(w:string,id:string,q:string) { const uid=await user(w); const r=await db.query<Row>('update portable_interviews set asked_questions=asked_questions || jsonb_build_array($3::text) where id=$1::uuid and user_id=$2::uuid returning *',[id,uid,q]); return r.rows[0] ? interview(r.rows[0]) : null },
+    async updateInterviewStatus(w:string,id:string,status:InterviewRow['status']) { const uid=await user(w); await db.query('update portable_interviews set status=$3 where id=$1::uuid and user_id=$2::uuid',[id,uid,status]) },
+  }
+  return new Proxy(supported, { get(target, key) { if (key in target) return Reflect.get(target,key); throw Error(`unsupported_local_fixture:${String(key)}`) } }) as unknown as Repository
+}

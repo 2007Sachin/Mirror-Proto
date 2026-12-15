@@ -1,0 +1,10 @@
+{
+  // Local regression harness only. Do not deploy.
+  "name": "mirror-guard-local-qa",
+  "main": "worker/testing/guard-harness.ts",
+  "compatibility_date": "2026-12-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "workers_dev": false,
+  "durable_objects": { "bindings": [{ "name": "BETA_GUARD", "class_name": "BetaGuard" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["BetaGuard"] }]
+}

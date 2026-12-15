@@ -115,3 +115,11 @@ describe('voice upgrade', () => {
     expect(await connect({ 'x-test-user': 'ann' })).toBe('open')
   })
 })
+
+it('bounds authentication bodies on both same-origin mounts', async () => {
+  const { app } = makeApp()
+  for (const path of ['/auth/login', '/api/auth/login']) {
+    const response = await app.request(path, { method: 'POST', headers: json, body: JSON.stringify({ email: 'a@example.test', password: 'x'.repeat(70_000) }) })
+    expect(response.status).toBe(413)
+  }
+})

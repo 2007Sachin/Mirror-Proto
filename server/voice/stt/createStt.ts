@@ -1,4 +1,4 @@
-import type { Env } from '../../config.js'
+import type { Env } from '../../env-core.js'
 import type { SttProvider, SttStream } from '../providers/types.js'
 import { createMockStt } from './mockStt.js'
 import { sttProviderName } from '../sttProvider.js'

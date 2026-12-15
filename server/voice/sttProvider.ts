@@ -1,4 +1,4 @@
-import type { Env } from '../config.js'
+import type { Env } from '../env-core.js'
 
 export type SttProviderName = 'sarvam' | 'mock' | 'none'
 

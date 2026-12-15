@@ -1,0 +1,13 @@
+{
+  // Inert by default: no account, route, custom domain, or workers.dev endpoint.
+  "name": "mirror-private-staging",
+  "main": "worker/hosted-staging.ts",
+  "workers_dev": false,
+  "preview_urls": false,
+  "compatibility_date": "2026-12-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "assets": {"directory":"./dist","binding":"ASSETS","not_found_handling":"single-page-application","run_worker_first":true},
+  "durable_objects": {"bindings":[{"name":"BETA_GUARD","class_name":"BetaGuard"}]},
+  "migrations":[{"tag":"v1","new_sqlite_classes":["BetaGuard"]}],
+  "vars":{"MIRROR_VOICE":"disabled","MIRROR_HOSTED_STAGING":"0","STAGING_GATE_MODE":"access"}
+}

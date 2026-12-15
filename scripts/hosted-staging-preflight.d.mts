@@ -1,0 +1,1 @@
+export function validateHostedStaging(config: Record<string, any>, env: Record<string, string | undefined>): { ok: true; hostname: string; accessTeam?: string; checkedSettings: number; checkedBindings: number } | { ok: false; errors: string[] }

@@ -1,4 +1,4 @@
-import type { Env } from '../config.js'
+import type { Env } from '../env-core.js'
 import { focusLabel } from '../domain/fallbacks.js'
 import type { InterviewerInput, InterviewerResult } from '../domain/director/types.js'
 import {

@@ -2,7 +2,7 @@ import type { Context } from 'hono'
 import { getCookie, setCookie } from 'hono/cookie'
 import { createServerClient, parseCookieHeader } from '@supabase/ssr'
 import type { SupabaseClient } from '@supabase/supabase-js'
-import type { Env } from '../config.js'
+import type { Env } from '../env-core.js'
 import type { AuthProvider } from './types.js'
 
 export interface CookieToSet {

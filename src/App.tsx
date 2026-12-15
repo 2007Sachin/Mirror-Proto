@@ -1,7 +1,7 @@
 import RoomPreflight from './features/room/RoomPreflight'
 import { Suspense, useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import PageSkeleton from './ui/PageSkeleton'
-import { api, authApi, ApiError, type Profile, type Reflection } from './lib/api'
+import { api, authApi, ApiError, isNeonStaging, type Profile, type Reflection } from './lib/api'
 import type { OrbState } from './components/LiveOrb'
 import FirstInterview from './pages/FirstInterview'
 import Overview from './pages/Overview'
@@ -102,7 +102,7 @@ export default function App() {
   const session = useSession()
   const authed = session.status === 'signedIn' || session.status === 'demo'
   const signOut = async () => {
-    try { await authApi.signOut() } catch { /* the cookie may already be gone */ }
+    try { await authApi.signOut() } catch { if (isNeonStaging()) { notify('Could not sign out. Please try again.'); return } /* the cookie may already be gone */ }
     session.clear()
     // Only each person's own SQL progress (mirror.data.v1.<id>.sql.*) stays for their next sign-in; every other mirror.* key goes.
     clearBrowserKeys(localStorage, KEEP_ON_SIGN_OUT); clearBrowserKeys(sessionStorage)
@@ -355,8 +355,10 @@ useEffect(() => {
         setAnswers(prev => [...prev, { question: currentQuestion, answer: trimmed }])
         setAnswer('')
         notify('Your answer was saved. The next question is still generating.')
+      } else if (err instanceof ApiError && err.code === 'idempotency_conflict') {
+        notify('The previous save may have completed. Reopen this interview to check before trying again.')
       } else {
-        notify('Your answer was not accepted. Nothing extra was stored.')
+        notify('Could not confirm whether your answer was saved. Reopen the interview to check, or retry the same answer.')
       }
     } finally {
       setBusy(false)

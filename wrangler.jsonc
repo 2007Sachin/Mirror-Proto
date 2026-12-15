@@ -1,0 +1,16 @@
+{
+  // Local staging proof only. No routes, zone, account, or production secrets are configured.
+  "name": "mirror-staging-proof",
+  "main": "worker/index.ts",
+  "compatibility_date": "2026-12-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "assets": {
+    "directory": "./dist",
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api", "/api/*", "/auth", "/auth/*", "/ws", "/ws/*"]
+  },
+  "durable_objects": { "bindings": [{ "name": "BETA_GUARD", "class_name": "BetaGuard" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["BetaGuard"] }],
+  "vars": { "MIRROR_VOICE": "disabled" }
+}

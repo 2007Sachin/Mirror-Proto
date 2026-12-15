@@ -1,4 +1,4 @@
-import { isSupabaseConfigured, type Env } from '../config.js'
+import { isSupabaseConfigured, type Env } from '../env-core.js'
 import { demoAuth } from './demo.js'
 import { createSupabaseAuth } from './supabaseAuth.js'
 import type { AuthProvider } from './types.js'

@@ -1,5 +1,5 @@
 import { createMiddleware } from 'hono/factory'
-import type { Env } from '../config.js'
+import type { Env } from '../env-core.js'
 
 const host = (u: string) => {
   try { return new URL(u).host } catch { return null }

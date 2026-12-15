@@ -2,7 +2,13 @@
 // Same-origin by default: vite.config.ts proxies /api → http://localhost:8787.
 
 import type { AttemptReport, PracticeSummary } from '../practice/types'
+import { withAtomicKey } from './localAtomicKeys'
 
+const LOCAL_ATOMIC = import.meta.env.VITE_LOCAL_ATOMIC_PROOF === '1' || import.meta.env.VITE_STAGING_ATOMIC_KEYS === '1'
+const AUTH_PROVIDER = (import.meta.env.VITE_MIRROR_AUTH_PROVIDER as string | undefined) ?? ''
+const neonMode = () => { if (AUTH_PROVIDER && AUTH_PROVIDER !== 'neon-local-staging' && AUTH_PROVIDER !== 'neon-hosted-staging') throw Error('invalid_auth_provider'); if (AUTH_PROVIDER && (BASE !== '/api' || !LOCAL_ATOMIC)) throw Error('invalid_staging_client_configuration'); return AUTH_PROVIDER === 'neon-local-staging' || AUTH_PROVIDER === 'neon-hosted-staging' }
+export const isNeonStaging = () => neonMode()
+const neonAuth = () => import('./neonStagingAuth')
 const BASE: string = (import.meta.env.VITE_API_BASE as string | undefined) ?? '/api'
 
 export type TranscriptSource = 'text' | 'voice'
@@ -157,13 +163,19 @@ export async function request<T>(path: string, init?: RequestInit): Promise<T> {
 }
 
 async function doRequest<T>(path: string, init?: RequestInit): Promise<T> {
+  const staging = neonMode()
+  const headers = new Headers(init?.headers)
+  if (typeof init?.body === 'string' && !headers.has('Content-Type')) headers.set('Content-Type','application/json')
+  if (staging && path !== '/health') {
+    const token=await (await neonAuth()).neonToken()
+    if (!token) throw new ApiError(401,'unauthenticated',null)
+    headers.set('Authorization',`Bearer ${token}`)
+  }
   const res = await fetch(`${BASE}${path}`, {
     credentials: 'same-origin',
     ...init,
-    headers: {
-      ...(typeof init?.body === 'string' ? { 'Content-Type': 'application/json' } : {}),
-      ...init?.headers,
-    },
+    ...(staging ? {redirect:'error' as const} : {}),
+    headers,
   })
   const body = await res.json().catch(() => null)
   if (!res.ok) {
@@ -182,6 +194,8 @@ export const authApi = {
   /** Resolves with the session, or null when signed out. `providers` is read from the 401 body. */
   async getSession(): Promise<{ session: SessionInfo | null; providers: Providers }> {
     try {
+      if (neonMode()) { const s=await doRequest<{user:{id:string;email:string|null};providers:Providers}>('/staging/session'); return {session:s,providers:s.providers} }
+
       const s = await request<SessionInfo>('/auth/session')
       return { session: s, providers: 'providers' in s ? s.providers : { google: false } }
     } catch (e) {
@@ -192,11 +206,13 @@ export const authApi = {
       throw e
     }
   },
-  authenticate: (action: 'login' | 'signup', email: string, password: string, next?: '/rehearsals') =>
-    request<{ confirmationRequired: boolean }>(`/auth/${action}`, { method: 'POST', body: JSON.stringify({ email, password, next }) }),
-  recoverPassword: (email: string) => request<{ ok: true }>('/auth/recover', { method: 'POST', body: JSON.stringify({ email }) }),
-  setPassword: (password: string) => request<{ ok: true }>('/auth/password', { method: 'POST', body: JSON.stringify({ password }) }),
-  signOut: () => request<{ ok: true }>('/auth/signout', { method: 'POST' }),
+  authenticate: async (action: 'login' | 'signup', email: string, password: string, next?: '/rehearsals') => {
+    if (neonMode()) { if(action!=='login') throw new ApiError(503,'Account creation is unavailable for this private staging build.',null); try { await (await neonAuth()).neonLogin(email,password); return {confirmationRequired:false} } catch (e) { if(e instanceof Error && e.message==='staging_login_failed') throw new ApiError(401,'The email or password is incorrect.',null); throw new ApiError(503,'Sign-in is unavailable. Please try again later.',null) } }
+    return request<{ confirmationRequired: boolean }>(`/auth/${action}`, { method:'POST', body:JSON.stringify({email,password,next}) })
+  },
+  recoverPassword: (email: string) => neonMode() ? Promise.reject(new ApiError(503,'Password recovery is unavailable in this staging build.',null)) : request<{ ok: true }>('/auth/recover', { method: 'POST', body: JSON.stringify({ email }) }),
+  setPassword: (password: string) => neonMode() ? Promise.reject(new ApiError(503,'Password reset is unavailable in this staging build.',null)) : request<{ ok: true }>('/auth/password', { method: 'POST', body: JSON.stringify({ password }) }),
+  signOut: async () => { if(neonMode()) { await (await neonAuth()).neonLogout(); return {ok:true as const} } return request<{ok:true}>('/auth/signout',{method:'POST'}) },
 }
 
 export class ApiError extends Error {
@@ -217,7 +233,7 @@ export const api = {
   health: () => request<{ status: string; mode: string; uptime: number; voice: { provider: string } }>('/health'),
   /** `targetId` ties a practice round to one job, so follow-ups can aim at that job's gaps. */
   createInterview: (role: string, industry?: string, openingQuestion?: string, targetId?: string, warmUp = true) =>
-    request<InterviewSession>('/interviews', { method: 'POST', body: JSON.stringify({ role, industry, openingQuestion, targetId, warmUp }) }),
+    LOCAL_ATOMIC ? withAtomicKey(sessionStorage, 'create', key => request<InterviewSession>('/interviews', { method: 'POST', headers: { 'Idempotency-Key': key }, body: JSON.stringify({ role, industry, openingQuestion, targetId, warmUp }) })) : request<InterviewSession>('/interviews', { method: 'POST', body: JSON.stringify({ role, industry, openingQuestion, targetId, warmUp }) }),
   /** Newest first. No arguments gives the recent few; Sessions pages with limit and a `before` createdAt cursor. */
   listInterviews: (page?: { limit?: number; before?: string }) => {
     const q = new URLSearchParams()
@@ -227,10 +243,7 @@ export const api = {
   },
   coachNote: () => request<CoachNote>('/coach-note'),
   submitTurn: (interviewId: string, questionIndex: number, answer: string) =>
-    request<TurnResponse>(
-      `/interviews/${interviewId}/turns`,
-      { method: 'POST', body: JSON.stringify({ questionIndex, answer, transcriptSource: 'text' }) },
-    ),
+    LOCAL_ATOMIC ? withAtomicKey(sessionStorage, `turn.${interviewId}.${questionIndex}`, key => request<TurnResponse>(`/interviews/${interviewId}/turns`, { method: 'POST', headers: { 'Idempotency-Key': key }, body: JSON.stringify({ questionIndex, answer, transcriptSource: 'text' }) })) : request<TurnResponse>(`/interviews/${interviewId}/turns`, { method: 'POST', body: JSON.stringify({ questionIndex, answer, transcriptSource: 'text' }) }),
   nextQuestion: (interviewId: string) =>
     request<{ nextQuestion: string; nextQuestionIndex: number; status: InterviewStatus; source: Source }>(
       `/interviews/${interviewId}/next-question`,
@@ -262,7 +275,7 @@ export const api = {
   listTargets: () => request<TargetSummary[]>('/targets'),
   getTarget: (id: string) => request<Target>(`/targets/${id}`),
   recordAttempt: (report: AttemptReport) =>
-    request<{ id: string }>('/practice/attempts', { method: 'POST', body: JSON.stringify(report) }),
+    LOCAL_ATOMIC ? withAtomicKey(sessionStorage, `attempt.${report.itemId}`, key => request<{id:string}>('/practice/attempts', {method:'POST',headers:{'Idempotency-Key':key},body:JSON.stringify(report)})) : request<{ id: string }>('/practice/attempts', { method: 'POST', body: JSON.stringify(report) }),
   practiceSummary: () => request<PracticeSummary>('/practice/summary'),
   updateTarget: (id: string, interviewDate: string | null) =>
     request<TargetSummary>(`/targets/${id}`, { method: 'PATCH', body: JSON.stringify({ interviewDate }) }),

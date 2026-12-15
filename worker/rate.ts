@@ -4,11 +4,11 @@ export interface GuardNamespace {
 }
 const json = (error: string, status: number, headers?: Record<string, string>) => Response.json({ error }, { status, headers: { 'Cache-Control': 'no-store', ...headers } })
 /** Hash the platform-provided client address before using it as a Durable Object name. */
-export async function enforceRate(request: Request, namespace: GuardNamespace | undefined, secret: string | undefined): Promise<Response | null> {
+export async function enforceRate(request: Request, namespace: GuardNamespace | undefined, secret: string | undefined, bucketOverride?: 'auth' | 'api' | 'feedback'): Promise<Response | null> {
   const ip = request.headers.get('CF-Connecting-IP')?.trim()
   if (!namespace || !secret || new TextEncoder().encode(secret).length < 32 || !ip || ip.length > 64 || !/^[0-9a-fA-F:.]+$/.test(ip)) return json('staging_guard_unavailable', 503)
   const path = new URL(request.url).pathname
-  const bucket = path.startsWith('/auth/') || path.startsWith('/api/auth/') || path === '/_staging/unlock' ? 'auth' : path === '/api/rehearsal-feedback' ? 'feedback' : 'api'
+  const bucket = bucketOverride ?? (path.startsWith('/auth/') || path.startsWith('/api/auth/') || path === '/_staging/unlock' ? 'auth' : path === '/api/rehearsal-feedback' ? 'feedback' : 'api')
   const limit = bucket === 'auth' ? 5 : bucket === 'feedback' ? 20 : 60
   const windowMs = bucket === 'api' ? 60_000 : 600_000
   try {

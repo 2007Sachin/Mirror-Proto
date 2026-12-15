@@ -592,7 +592,7 @@ useEffect(() => {
   }, [view, sessionId])
 
   if (resetPassword) {
-    return <AuthGate session={session} mode="recover" onAuthenticated={session.refresh}>
+    return <AuthGate session={session} mode="reset" onAuthenticated={session.refresh}>
       <SignIn mode="reset" onAuthenticated={() => go('workspace', true)} />
     </AuthGate>
   }

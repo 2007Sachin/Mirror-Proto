@@ -1,7 +1,7 @@
 import { useId, useState, type FormEvent } from 'react'
 import '../../landing.css'
 import './auth.css'
-import { ApiError, authApi } from '../../lib/api'
+import { ApiError, authApi, isNeonStaging } from '../../lib/api'
 import { LiveOrb } from '../../components/LiveOrb'
 
 interface Props {
@@ -14,11 +14,25 @@ export default function SignIn({ mode = 'login', onAuthenticated, onBack }: Prop
   const id = useId()
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
+  const [resetToken, setResetToken] = useState(() => {
+    if (mode !== 'reset' || !isNeonStaging()) return ''
+    const url = new URL(window.location.href)
+    const token = url.searchParams.has('error') ? '' : (url.searchParams.get('token') ?? '')
+    if (url.searchParams.has('token') || url.searchParams.has('error')) {
+      url.searchParams.delete('token')
+      url.searchParams.delete('error')
+      window.history.replaceState(window.history.state, '', `${url.pathname}${url.search}${url.hash}`)
+    }
+    return token
+  })
   const [confirmEmail, setConfirmEmail] = useState(false)
+  const [passwordUpdated, setPasswordUpdated] = useState(false)
   const [error, setError] = useState<string | null>(() =>
     mode === 'login' && new URLSearchParams(window.location.search).get('auth') === 'failed'
       ? 'That email link has expired or is invalid. Try signing in or request a new password setup link.'
-      : null,
+      : mode === 'reset' && isNeonStaging() && !resetToken
+        ? 'That password link is invalid or expired. Request a new link and try again.'
+        : null,
   )
   const [busy, setBusy] = useState(false)
   const next = new URLSearchParams(window.location.search).get('next') === '/rehearsals' ? '/rehearsals' : undefined
@@ -41,8 +55,11 @@ export default function SignIn({ mode = 'login', onAuthenticated, onBack }: Prop
         return
       }
       if (reset) {
-        await authApi.setPassword(password)
-        onAuthenticated()
+        if (isNeonStaging()) await authApi.setPassword(password, resetToken)
+        else { await authApi.setPassword(password); onAuthenticated(); return }
+        setPassword('')
+        setResetToken('')
+        setPasswordUpdated(true)
         return
       }
       const action = signup ? 'signup' : 'login'
@@ -65,7 +82,13 @@ export default function SignIn({ mode = 'login', onAuthenticated, onBack }: Prop
   return (
     <div className="mirror-landing auth-split">
       <div className="auth-split__form"><main className="auth-card" aria-labelledby={`${id}-h`}>
-        {confirmEmail ? (
+        {passwordUpdated ? (
+          <>
+            <h1 id={`${id}-h`}>Password saved</h1>
+            <p role="status">Your password is ready. Sign in with it to continue.</p>
+            <a className="auth-link" href={authHref('/login')}>Back to sign in</a>
+          </>
+        ) : confirmEmail ? (
           <>
             <h1 id={`${id}-h`}>Check your email</h1>
             <p role="status">If we sent {recover ? 'a password setup email' : 'a confirmation email'} to <strong>{email.trim()}</strong>, open it in this browser.</p>
@@ -74,6 +97,7 @@ export default function SignIn({ mode = 'login', onAuthenticated, onBack }: Prop
         ) : (
           <>
             <h1 id={`${id}-h`}>{heading}</h1>
+            {reset && !resetToken && <p role="status">Request a new password setup link to continue.</p>}
             <form onSubmit={submit}>
               {!reset && <>
                 <label htmlFor={`${id}-email`}>Email</label>
@@ -89,7 +113,7 @@ export default function SignIn({ mode = 'login', onAuthenticated, onBack }: Prop
                 {(signup || reset) && <p id={`${id}-password-hint`}>Use at least 8 characters.</p>}
               </>}
               {error && <p className="auth-error" role="alert">{error}</p>}
-              <button type="submit" className="auth-primary" disabled={busy}>{busy ? 'Please wait...' : label}</button>
+              <button type="submit" className="auth-primary" disabled={busy || (reset && isNeonStaging() && !resetToken)}>{busy ? 'Please wait...' : label}</button>
             </form>
             {mode === 'login' && <a className="auth-link" href="/forgot-password">Set up or reset your password</a>}
             {!reset && <a className="auth-link" href={authHref(mode === 'login' ? '/signup' : '/login')}>

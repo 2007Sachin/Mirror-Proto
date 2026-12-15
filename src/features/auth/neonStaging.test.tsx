@@ -30,4 +30,35 @@ describe('Neon staging sign-in through the existing component',()=>{
   await authApi.signOut();expect((await authApi.getSession()).session).toBeNull()
   expect(calls.some(x=>x.includes('/sign-in/email'))).toBe(true);expect(calls.some(x=>x.includes('/get-session'))).toBe(true);expect(calls.some(x=>x.includes('/sign-out'))).toBe(true)
  })
+ it('requests a setup link and consumes a one-time reset token without retaining it or exposing SDK errors',async()=>{
+  vi.stubEnv('VITE_MIRROR_AUTH_PROVIDER','neon-local-staging');vi.stubEnv('VITE_NEON_AUTH_URL','https://auth.example.invalid/neondb/auth');vi.stubEnv('VITE_API_BASE','/api');vi.stubEnv('VITE_LOCAL_ATOMIC_PROOF','1')
+  const resetToken='synthetic-reset-token-abcdef';const calls:Array<{url:string;body:any}> = []
+  const mock=vi.fn(async(input:RequestInfo|URL,init?:RequestInit)=>{
+   const url=String(input);let body:any={};try{body=JSON.parse(String(init?.body??'{}'))}catch{};calls.push({url,body})
+   if(url.includes('/request-password-reset')) return Response.json({status:true})
+   if(url.includes('/reset-password')) return Response.json({status:true})
+   return Response.json({error:'unexpected'}, {status:500})
+  })
+  vi.stubGlobal('fetch',mock);history.replaceState({},'',`/reset-password?token=${resetToken}`);localStorage.clear();sessionStorage.clear()
+  const {default:SignIn}=await import('./SignIn')
+  const done=vi.fn();const {unmount}=render(<SignIn mode="recover" onAuthenticated={done}/>);
+  fireEvent.change(screen.getByLabelText('Email'),{target:{value:'invited@example.invalid'}});fireEvent.click(screen.getByRole('button',{name:'Send setup link'}))
+  expect(await screen.findByRole('heading',{name:'Check your email'})).toBeTruthy()
+  expect(calls.some(c=>c.url.includes('/request-password-reset')&&c.body.email==='invited@example.invalid'&&c.body.redirectTo===`${window.location.origin}/reset-password`),JSON.stringify(calls)).toBe(true)
+  unmount();render(<SignIn mode="reset" onAuthenticated={done}/>);
+  expect(window.location.search).toBe('');expect(screen.queryByRole('alert')).toBeNull();fireEvent.change(screen.getByLabelText('Password'),{target:{value:'synthetic-new-password'}});fireEvent.click(screen.getByRole('button',{name:'Save password'}))
+  expect(await screen.findByRole('heading',{name:'Password saved'})).toBeTruthy()
+  expect(calls.some(c=>c.url.includes('/reset-password')&&c.body.token===resetToken&&c.body.newPassword==='synthetic-new-password')).toBe(true)
+  expect(document.body.textContent).not.toContain(resetToken);expect(document.documentElement.innerHTML).not.toContain(resetToken)
+  expect(JSON.stringify(localStorage)).not.toContain(resetToken);expect(JSON.stringify(sessionStorage)).not.toContain(resetToken)
+  expect(done).not.toHaveBeenCalled()
+ })
+ it('clears and rejects an invalid reset callback without sending a token',async()=>{
+  vi.stubEnv('VITE_MIRROR_AUTH_PROVIDER','neon-local-staging');vi.stubEnv('VITE_NEON_AUTH_URL','https://auth.example.invalid/neondb/auth');vi.stubEnv('VITE_API_BASE','/api');vi.stubEnv('VITE_LOCAL_ATOMIC_PROOF','1')
+  const fetcher=vi.fn();vi.stubGlobal('fetch',fetcher);const invalid='synthetic-invalid-link-token';history.replaceState({},'',`/reset-password?error=INVALID_TOKEN&token=${invalid}`)
+  const {default:SignIn}=await import('./SignIn');render(<SignIn mode="reset" onAuthenticated={()=>undefined}/>);
+  expect((await screen.findByRole('alert')).textContent).toMatch(/invalid or expired/i)
+  expect(window.location.search).toBe('');expect((screen.getByRole('button',{name:'Save password'}) as HTMLButtonElement).disabled).toBe(true);expect(fetcher).not.toHaveBeenCalled()
+  expect(document.body.textContent).not.toContain(invalid);expect(JSON.stringify(localStorage)).not.toContain(invalid)
+ })
 })

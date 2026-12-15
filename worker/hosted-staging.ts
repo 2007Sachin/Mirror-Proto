@@ -4,14 +4,15 @@ import { createHostedApi } from '../server/staging/hosted-api.js'
 import { enforceRate,type GuardNamespace } from './rate.js'
 export { BetaGuard } from './guard.js'
 interface Env { ASSETS?:{fetch(r:Request):Promise<Response>};BETA_GUARD?:GuardNamespace;GUARD_SECRET?:string;MIRROR_HOSTED_STAGING?:string;MIRROR_VOICE?:string;DEMO_MODE?:string;STAGING_ORIGIN?:string;STAGING_DATABASE_URL?:string;NEON_AUTH_BASE_URL?:string;NEON_AUTH_JWKS_URL?:string;STAGING_GATE_MODE?:string;STAGING_ACCESS_CODE?:string;STAGING_COOKIE_SECRET?:string;ACCESS_TEAM_ORIGIN?:string;ACCESS_AUD?:string;ACCESS_ALLOWED_EMAILS?:string }
-const fail=(error:string,status:number)=>Response.json({error},{status,headers:{'Cache-Control':'no-store'}})
+const fail=(error:string,status:number)=>Response.json({error},{status,headers:{'Cache-Control':'no-store','Referrer-Policy':'no-referrer'}})
 const COOKIE='mirror_stage_gate', encoder=new TextEncoder()
 const toB64=(bytes:Uint8Array)=>btoa(String.fromCharCode(...bytes)).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'')
 const fromB64=(value:string)=>Uint8Array.from(atob(value.replace(/-/g,'+').replace(/_/g,'/').padEnd(Math.ceil(value.length/4)*4,'=')),c=>c.charCodeAt(0))
 function constantEqual(a:Uint8Array,b:Uint8Array){let diff=a.length^b.length;for(let i=0;i<Math.max(a.length,b.length);i++)diff|=(a[i]??0)^(b[i]??0);return diff===0}
 async function signCookie(secret:string,message:string){const key=await crypto.subtle.importKey('raw',encoder.encode(secret),{name:'HMAC',hash:'SHA-256'},false,['sign']);return new Uint8Array(await crypto.subtle.sign('HMAC',key,encoder.encode(message)))}
 const unlockHtml='<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Private staging</title><main><h1>Private staging</h1><p>Enter the staging access code to continue.</p><form method="post" action="/_staging/unlock"><label>Access code <input name="code" type="password" autocomplete="current-password" required></label><button type="submit">Continue</button></form></main></html>'
-function unlockPage(status=200){return new Response(unlockHtml,{status,headers:{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Content-Security-Policy':"default-src 'none'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'"}})}
+const resetUnlockHtml=unlockHtml.replace(' action="/_staging/unlock"','')
+function unlockPage(status=200,selfPost=false){return new Response(selfPost?resetUnlockHtml:unlockHtml,{status,headers:{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','Referrer-Policy':'strict-origin','X-Content-Type-Options':'nosniff','Content-Security-Policy':"default-src 'none'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'"}})}
 const setCookie=(token:string,age=3600)=>`${COOKIE}=${token}; Path=/; Max-Age=${age}; Secure; HttpOnly; SameSite=Strict`
 function origin(value:string|undefined):URL {const u=new URL(value ?? '');if(u.protocol!=='https:' || u.username || u.password || u.origin!==value || ['localhost','127.0.0.1','[::1]'].includes(u.hostname))throw Error('invalid');return u}
 function configuration(e:Env) {
@@ -38,6 +39,24 @@ async function validStageCookie(request:Request,secret:string){
  try{return constantEqual(fromB64(signature),await signCookie(secret,`${expires}.${nonce}`))}catch{return false}
 }
 async function newStageCookie(secret:string){const expires=String(Math.floor(Date.now()/1000)+3600),nonce=toB64(crypto.getRandomValues(new Uint8Array(18)));return `${expires}.${nonce}.${toB64(await signCookie(secret,`${expires}.${nonce}`))}`}
+function resetResumePath(url:URL):string|null {
+ if(url.pathname!=='/reset-password')return null
+ const token=url.searchParams.getAll('token'),error=url.searchParams.getAll('error')
+ if(token.length===1 && error.length===0 && /^[A-Za-z0-9_-]{16,256}$/.test(token[0]))return `/reset-password?token=${encodeURIComponent(token[0])}`
+ if(token.length===0 && error.length===1 && error[0]==='INVALID_TOKEN')return '/reset-password?error=INVALID_TOKEN'
+ return '/reset-password'
+}
+async function unlockPost(request:Request,e:Env,accessCode:string,cookieSecret:string,resumePath='/',selfPost=false) {
+ const rate=await enforceRate(request,e.BETA_GUARD,e.GUARD_SECRET,'auth');if(rate){const headers=new Headers(rate.headers);headers.set('Referrer-Policy','no-referrer');return new Response(rate.body,{status:rate.status,statusText:rate.statusText,headers})}
+ try {
+  if(!request.headers.get('content-type')?.toLowerCase().startsWith('application/x-www-form-urlencoded'))return unlockPage(400,selfPost)
+  const form=await request.formData(),submitted=form.get('code')
+  if(typeof submitted!=='string' || submitted.length>512)return unlockPage(400,selfPost)
+  const expected=await crypto.subtle.digest('SHA-256',encoder.encode(accessCode)),actual=await crypto.subtle.digest('SHA-256',encoder.encode(submitted))
+  if(!constantEqual(new Uint8Array(expected),new Uint8Array(actual)))return unlockPage(401,selfPost)
+  return new Response(null,{status:303,headers:{Location:resumePath,'Set-Cookie':setCookie(await newStageCookie(cookieSecret)),'Cache-Control':'no-store','Referrer-Policy':'no-referrer'}})
+ }catch{return fail('staging_unavailable',503)}
+}
 /** Override is only for hermetic tests; the exported Worker always uses the configured remote JWKS. */
 export function makeHostedHandler(test?:{keys:JWTVerifyGetKey; api?:(r:Request)=>Promise<Response>}) {
  const keySets=new Map<string,ReturnType<typeof createRemoteJWKSet>>()
@@ -46,24 +65,21 @@ export function makeHostedHandler(test?:{keys:JWTVerifyGetKey; api?:(r:Request)=
   if(new URL(request.url).origin!==c.site)return fail('staging_wrong_origin',403)
   const p=new URL(request.url).pathname
   if(c.mode==='code') {
+   if(p==='/reset-password' && request.method==='POST') {
+    if(request.headers.get('Origin')!==c.site)return fail('bad_origin',403)
+    return unlockPost(request,e,c.accessCode,c.cookieSecret,resetResumePath(new URL(request.url)) ?? '/reset-password',true)
+   }
    if(p.startsWith('/_staging/')) {
     if(!['GET','HEAD','OPTIONS'].includes(request.method) && request.headers.get('Origin')!==c.site)return fail('bad_origin',403)
     if(p==='/_staging/unlock' && request.method==='GET')return unlockPage()
-    if(p==='/_staging/unlock' && request.method==='POST') {
-     const rate=await enforceRate(request,e.BETA_GUARD,e.GUARD_SECRET);if(rate)return rate
-     try {
-      const form=await request.formData(),submitted=form.get('code')
-      if(typeof submitted!=='string' || submitted.length>512)return unlockPage(400)
-      const expected=await crypto.subtle.digest('SHA-256',encoder.encode(c.accessCode)),actual=await crypto.subtle.digest('SHA-256',encoder.encode(submitted))
-      if(!constantEqual(new Uint8Array(expected),new Uint8Array(actual)))return unlockPage(401)
-      return new Response(null,{status:303,headers:{Location:'/', 'Set-Cookie':setCookie(await newStageCookie(c.cookieSecret)),'Cache-Control':'no-store'}})
-     } catch {return fail('staging_unavailable',503)}
-    }
-    if(p==='/_staging/lock' && request.method==='POST')return new Response(null,{status:303,headers:{Location:'/_staging/unlock','Set-Cookie':setCookie('',0),'Cache-Control':'no-store'}})
+    if(p==='/_staging/unlock' && request.method==='POST')return unlockPost(request,e,c.accessCode,c.cookieSecret)
+    if(p==='/_staging/lock' && request.method==='POST')return new Response(null,{status:303,headers:{Location:'/_staging/unlock','Set-Cookie':setCookie('',0),'Cache-Control':'no-store','Referrer-Policy':'no-referrer'}})
     return fail('not_found',404)
    }
    const apiPath=p==='/api'||p.startsWith('/api/')||p==='/auth'||p.startsWith('/auth/')||p==='/ws'||p.startsWith('/ws/')
-   if(!await validStageCookie(request,c.cookieSecret))return apiPath?fail('staging_unlock_required',401):unlockPage()
+   if(!await validStageCookie(request,c.cookieSecret)) {
+    return apiPath?fail('staging_unlock_required',401):unlockPage(200,p==='/reset-password')
+   }
    if(!['GET','HEAD','OPTIONS'].includes(request.method) && request.headers.get('Origin')!==c.site)return fail('bad_origin',403)
   } else {
    const assertion=request.headers.get('Cf-Access-Jwt-Assertion')
@@ -80,7 +96,7 @@ export function makeHostedHandler(test?:{keys:JWTVerifyGetKey; api?:(r:Request)=
    const rate=await enforceRate(request,e.BETA_GUARD,e.GUARD_SECRET);if(rate)return rate
    try{const res=test?.api ? await test.api(request) : await createHostedApi({siteOrigin:c.site,databaseUrl:c.db,authBaseUrl:c.base,jwksUrl:c.jwks}).fetch(request);const headers=new Headers(res.headers);headers.set('Cache-Control','private, no-store');headers.append('Vary','Cookie');return new Response(res.body,{status:res.status,statusText:res.statusText,headers})}catch{return fail('staging_unavailable',503)}
   }
-  try { const res=await e.ASSETS!.fetch(request); const headers=new Headers(res.headers);headers.set('Cache-Control','private, no-store');headers.append('Vary','Cookie');headers.set('X-Content-Type-Options','nosniff');return new Response(res.body,{status:res.status,statusText:res.statusText,headers}) }catch{return fail('staging_unavailable',503)}
+  try { const res=await e.ASSETS!.fetch(request); const headers=new Headers(res.headers);headers.set('Cache-Control','private, no-store');headers.append('Vary','Cookie');headers.set('X-Content-Type-Options','nosniff');if(p==='/reset-password')headers.set('Referrer-Policy','no-referrer');return new Response(res.body,{status:res.status,statusText:res.statusText,headers}) }catch{return fail('staging_unavailable',503)}
  }}
 }
 export default makeHostedHandler()

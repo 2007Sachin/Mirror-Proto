@@ -280,7 +280,7 @@ useEffect(() => {
   const [preflight, setPreflight] = useState<{ kind: 'practice'; role: string; question?: string; targetId?: string; direct?: boolean } | { kind: 'screen'; targetId: string } | null>(null)
   const preflightOpener = useRef<HTMLElement | null>(null)
   const openPreflight = (value: NonNullable<typeof preflight>) => { preflightOpener.current = document.activeElement as HTMLElement | null; setPreflight(value) }
-  const startInterview = (roleName = role, openingQuestion?: string, _voiceOn = voiceMode, fromTargetId?: string, direct = false) => {
+  const startInterview = (roleName = role, openingQuestion?: string, fromTargetId?: string, direct = false) => {
     if (!roleName) return go('firstInterview')
     openPreflight({ kind: 'practice', role: roleName, question: openingQuestion, targetId: fromTargetId, direct })
   }
@@ -488,7 +488,7 @@ useEffect(() => {
   const screenLeft = useScreenClock(view === 'interview' && screen ? screen.startedAt : null, screen?.capSeconds ?? null, () => void finishScreen())
   const switchToType = () => {
     const draft = [voice.finalTranscript, voice.partialTranscript].filter(Boolean).join(' ').trim()
-    if (draft) setAnswer(current => current.trim() || draft)
+    if (draft) setAnswer(current => current.trim() ? current : draft)
     voice.continueByTyping(); setVoiceMode(false); setOrbState('idle')
   }
   const switchToSpeak = async () => {
@@ -715,12 +715,12 @@ useEffect(() => {
       {view === 'workspace' && profileStatus === 'loading' && <PageSkeleton label="Loading your workspace" />}
       {view === 'workspace' && profileStatus === 'error' && <div className="workspace-error" role="alert"><p>We could not load your profile.</p><button className="m-btn" onClick={() => { setProfileStatus('loading'); loadProfile() }}>Try again</button></div>}
       {view === 'workspace' && (profileStatus === 'ready' || profileStatus === 'none') && (TODAY_V1
-        ? <Overview profile={profile} busy={busy} onStart={(question, speak) => { startInterview(role, question, speak) }} onContinue={resumeInterview} onLetGo={letGo} onScreen={id => void startScreening(id)} onOpenStories={openStories} onReplay={id => { setSessionId(id); go('report') }} onOpenItem={id => { setPracticeItem(id); go('practice') }} />
+        ? <Overview profile={profile} busy={busy} onStart={question => { startInterview(role, question) }} onContinue={resumeInterview} onLetGo={letGo} onScreen={id => void startScreening(id)} onOpenStories={openStories} onReplay={id => { setSessionId(id); go('report') }} onOpenItem={id => { setPracticeItem(id); go('practice') }} />
         : <Today
           onSaveMentor={draft => rehearsalApi.save(draft)}
-          onStartMentorRoom={(opening, practiceRole) => startInterview(practiceRole, opening, true, undefined, true)}
+          onStartMentorRoom={(opening, practiceRole) => startInterview(practiceRole, opening, undefined, true)}
           busy={busy}
-          onStart={(question, speak) => { startInterview(role, question, speak) }}
+          onStart={question => { startInterview(role, question) }}
           onContinue={id => resumeInterview(id, role)}
           onLetGo={letGo}
           onScreen={id => void startScreening(id)}
@@ -737,7 +737,7 @@ useEffect(() => {
       {view === 'screen' && sessionId && <ScreenDebriefPage interviewId={sessionId} onDone={() => { setScreen(null); go('workspace') }} />}
       {view === 'practice' && <Practice initialItemId={practiceItem} onInitialConsumed={() => setPracticeItem(null)} onReturnToSession={returnReportId ? () => { setSessionId(returnReportId); setReturnReportId(null); goBack() } : undefined} />}
       {view === 'profile' && <Account session={session} role={role} onSettings={() => go('settings')} />}
-      {(view === 'reports' || view === 'report') && <Sessions openId={view === 'report' ? sessionId : null} refreshKey={reflection?.interviewId} onPractise={() => void startInterview()} onRetryQuestion={(session, question) => startInterview(session.role, question, false, session.targetId ?? undefined, true)} onOpenDrill={(id, reportId) => { setSessionId(reportId); setReturnReportId(reportId); window.history.pushState({ ...window.history.state, mirrorView: 'report' }, '', '/report'); setPracticeItem(id); go('practice') }} onSaveStory={turn => void saveStoryFromAnswer({ question: turn.question, answer: turn.answer, sourceInterviewId: turn.interviewId, sourceTurnId: turn.id }).then(() => notify('Saved to your stories.')).catch(() => notify('Could not save that story just now.'))} />}
+      {(view === 'reports' || view === 'report') && <Sessions openId={view === 'report' ? sessionId : null} refreshKey={reflection?.interviewId} onPractise={() => void startInterview()} onRetryQuestion={(session, question) => startInterview(session.role, question, session.targetId ?? undefined, true)} onOpenDrill={(id, reportId) => { setSessionId(reportId); setReturnReportId(reportId); window.history.pushState({ ...window.history.state, mirrorView: 'report' }, '', '/report'); setPracticeItem(id); go('practice') }} onSaveStory={turn => void saveStoryFromAnswer({ question: turn.question, answer: turn.answer, sourceInterviewId: turn.interviewId, sourceTurnId: turn.id }).then(() => notify('Saved to your stories.')).catch(() => notify('Could not save that story just now.'))} />}
       {(view === 'prep' || view === 'targets' || view === 'rehearsals') && (<>
         {!targetId && <SavedRehearsals
           email={session.status === 'signedIn' ? session.user.email : null}
@@ -746,9 +746,9 @@ useEffect(() => {
         {targetId && targetId !== 'new' && <SavedRehearsals targetId={targetId}
           onStart={initial => { setRehearsalInitial(initial ? { ...initial, targetId } : undefined); navigateSite('/try') }} />}
         <InterviewPrep
-          onStart={(r, q, speak) => { startInterview(r, q, speak) }}
+          onStart={(r, q) => { startInterview(r, q) }}
           jobId={targetId} onOpenJob={openJob}
-          onPractise={(r, o) => { startInterview(r, o?.question, o?.speak ?? voiceMode, o?.targetId) }}
+          onPractise={(r, o) => { startInterview(r, o?.question, o?.targetId) }}
           onPractiseProbe={q => void startInterview(role, q)} onScreen={id => void startScreening(id)} onAddStory={theme => addStory(theme)} onOpenPractice={() => { setPracticeItem(null); go('practice') }} onOpenSessions={() => go('reports')}
         />
       </>)}

@@ -182,3 +182,13 @@ describe('mentor practice from Briefing', () => {
     expect(accepted.mock.calls[1][0]).toEqual(accepted.mock.calls[0][0])
   })
 })
+
+it('starts the recommended scenario in the orb room when wired to the app', () => {
+  const start = vi.fn()
+  show(newUser, props({ onStartMentorRoom: start }))
+  fireEvent.click(screen.getByRole('button', { name: 'Start mentor practice' }))
+  expect(start).toHaveBeenCalledOnce()
+  expect(start.mock.calls[0][0]).toMatch(/\?/)
+  expect(start.mock.calls[0][1]).toBe(newUser.input.profile?.role)
+  expect(screen.queryByRole('textbox')).toBeNull()
+})

@@ -1,3 +1,4 @@
+import type { VoiceCoachMode } from './voice/protocol'
 import RoomPreflight from './features/room/RoomPreflight'
 import { Suspense, useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import PageSkeleton from './ui/PageSkeleton'
@@ -73,6 +74,13 @@ function classifyApiError(err: unknown): FlowState {
 const TODAY_V1 = import.meta.env.VITE_TODAY_V1 === '1'
 const QUESTION_COUNT = 4
 const SESSION_STORAGE_KEY = 'mirror.phase1.sessionId'
+const ROOM_MODE_KEY = 'mirror.orb.mode'
+function roomModeFor(id: string | null): VoiceCoachMode {
+  try { return id && sessionStorage.getItem(ROOM_MODE_KEY) === id ? 'coached' : 'mock' } catch { return 'mock' }
+}
+function rememberRoomMode(id: string, mode: VoiceCoachMode) {
+  try { if (mode === 'coached') sessionStorage.setItem(ROOM_MODE_KEY, id); else sessionStorage.removeItem(ROOM_MODE_KEY) } catch { /* browser storage optional */ }
+}
 
 const NAV_KEY = 'mirror.nav.collapsed'
 function useNavCollapsed(): [boolean, () => void] {
@@ -166,6 +174,9 @@ useEffect(() => {
   const [questionIndex, setQuestionIndex] = useState(0)
   const [orbState, setOrbState] = useState<OrbState>('idle')
   const [voiceMode, setVoiceMode] = useState(false)
+  const [roomMode, setRoomMode] = useState<VoiceCoachMode>(() => {
+    try { return roomModeFor(sessionStorage.getItem(SESSION_STORAGE_KEY)) } catch { return 'mock' }
+  })
   const [mobileNav, setMobileNav] = useState(false)
   const mobileMenu = useRef<HTMLButtonElement>(null)
   const mobileClose = useRef<HTMLButtonElement>(null)
@@ -269,11 +280,11 @@ useEffect(() => {
   const [preflight, setPreflight] = useState<{ kind: 'practice'; role: string; question?: string; targetId?: string; direct?: boolean } | { kind: 'screen'; targetId: string } | null>(null)
   const preflightOpener = useRef<HTMLElement | null>(null)
   const openPreflight = (value: NonNullable<typeof preflight>) => { preflightOpener.current = document.activeElement as HTMLElement | null; setPreflight(value) }
-  const startInterview = (roleName = role, openingQuestion?: string, _voiceOn = voiceMode, fromTargetId?: string, direct = false) => {
+  const startInterview = (roleName = role, openingQuestion?: string, fromTargetId?: string, direct = false) => {
     if (!roleName) return go('firstInterview')
     openPreflight({ kind: 'practice', role: roleName, question: openingQuestion, targetId: fromTargetId, direct })
   }
-  const launchInterview = async (roleName: string, openingQuestion?: string, voiceOn = false, fromTargetId?: string, direct = false) => {
+  const launchInterview = async (roleName: string, openingQuestion?: string, voiceOn = false, fromTargetId?: string, direct = false, mode: VoiceCoachMode = 'mock') => {
     if (busy) return
     if (!roleName) return go('firstInterview')
     setBusy(true)
@@ -283,6 +294,7 @@ useEffect(() => {
       const session = await api.createInterview(roleName, undefined, openingQuestion, fromTargetId, !direct)
       setReflection(null); setScreen(null)
       setSessionId(session.id)
+      setRoomMode(mode); rememberRoomMode(session.id, mode)
       setQuestionCap(session.questionCap ?? null)
       sessionStorage.setItem(SESSION_STORAGE_KEY, session.id)
       setCurrentQuestion(session.currentQuestion ?? session.questions[0])
@@ -291,7 +303,7 @@ useEffect(() => {
       setOrbState('speaking')
       go('interview')
       if (voiceOn) {
-        void voice.start(session.id).then(ok => {
+        void voice.start(session.id, mode).then(ok => {
           if (!ok) { setVoiceMode(false); notify(voice.failureNotice()) }
         })
       }
@@ -306,6 +318,7 @@ useEffect(() => {
   /** Re-enter an interview that is still open. The interview screen re-reads its progress from the server. */
   const resumeInterview = (id: string, roleName: string) => {
     sessionStorage.setItem(SESSION_STORAGE_KEY, id)
+    setRoomMode(roomModeFor(id))
     setSessionId(id); setRole(roleName); setReflection(null); setAnswer(''); setFlowState('idle'); setOrbState('idle')
     go('interview')
   }
@@ -421,6 +434,7 @@ useEffect(() => {
       const session = await createScreen(role || 'Screening call', targetId)
       setReflection(null); setScreen(null)
       setSessionId(session.id)
+      setRoomMode('mock'); rememberRoomMode(session.id, 'mock')
       setQuestionCap(session.questionCap ?? null)
       setScreen({ startedAt: session.startedAt ? Date.parse(session.startedAt) : Date.now(), capSeconds: session.timeCapSeconds ?? 480 })
       sessionStorage.setItem(SESSION_STORAGE_KEY, session.id)
@@ -473,6 +487,8 @@ useEffect(() => {
   }
   const screenLeft = useScreenClock(view === 'interview' && screen ? screen.startedAt : null, screen?.capSeconds ?? null, () => void finishScreen())
   const switchToType = () => {
+    const draft = [voice.finalTranscript, voice.partialTranscript].filter(Boolean).join(' ').trim()
+    if (draft) setAnswer(current => current.trim() ? current : draft)
     voice.continueByTyping(); setVoiceMode(false); setOrbState('idle')
   }
   const switchToSpeak = async () => {
@@ -482,7 +498,7 @@ useEffect(() => {
       if (health.voice?.provider !== 'sarvam') return notify('Voice is unavailable right now. You can keep typing.')
     } catch { return notify('Could not check voice availability. You can keep typing.') }
     setVoiceMode(true)
-    const ok = await voice.start(sessionId)
+    const ok = await voice.start(sessionId, screen ? 'mock' : roomMode)
     if (!ok) { setVoiceMode(false); notify(voice.failureNotice()) }
   }
   /** Let an unfinished interview go: close it on the server and forget it here. */
@@ -662,6 +678,7 @@ useEffect(() => {
         flowText={flowLabel(flowState)}
         canRetry={flowState === 'provider_unavailable' || flowState === 'retryable_failure' || flowState === 'waiting_nim'}
         startsTyping={!voiceMode}
+        coachMode={roomMode}
         calmMotion={calmMotion}
         onStartNew={flowState === 'session_lost' ? startNewAfterLoss : undefined}
         waiting={flowState === 'waiting_nim'}
@@ -698,11 +715,12 @@ useEffect(() => {
       {view === 'workspace' && profileStatus === 'loading' && <PageSkeleton label="Loading your workspace" />}
       {view === 'workspace' && profileStatus === 'error' && <div className="workspace-error" role="alert"><p>We could not load your profile.</p><button className="m-btn" onClick={() => { setProfileStatus('loading'); loadProfile() }}>Try again</button></div>}
       {view === 'workspace' && (profileStatus === 'ready' || profileStatus === 'none') && (TODAY_V1
-        ? <Overview profile={profile} busy={busy} onStart={(question, speak) => { startInterview(role, question, speak) }} onContinue={resumeInterview} onLetGo={letGo} onScreen={id => void startScreening(id)} onOpenStories={openStories} onReplay={id => { setSessionId(id); go('report') }} onOpenItem={id => { setPracticeItem(id); go('practice') }} />
+        ? <Overview profile={profile} busy={busy} onStart={question => { startInterview(role, question) }} onContinue={resumeInterview} onLetGo={letGo} onScreen={id => void startScreening(id)} onOpenStories={openStories} onReplay={id => { setSessionId(id); go('report') }} onOpenItem={id => { setPracticeItem(id); go('practice') }} />
         : <Today
           onSaveMentor={draft => rehearsalApi.save(draft)}
+          onStartMentorRoom={(opening, practiceRole) => startInterview(practiceRole, opening, undefined, true)}
           busy={busy}
-          onStart={(question, speak) => { startInterview(role, question, speak) }}
+          onStart={question => { startInterview(role, question) }}
           onContinue={id => resumeInterview(id, role)}
           onLetGo={letGo}
           onScreen={id => void startScreening(id)}
@@ -719,7 +737,7 @@ useEffect(() => {
       {view === 'screen' && sessionId && <ScreenDebriefPage interviewId={sessionId} onDone={() => { setScreen(null); go('workspace') }} />}
       {view === 'practice' && <Practice initialItemId={practiceItem} onInitialConsumed={() => setPracticeItem(null)} onReturnToSession={returnReportId ? () => { setSessionId(returnReportId); setReturnReportId(null); goBack() } : undefined} />}
       {view === 'profile' && <Account session={session} role={role} onSettings={() => go('settings')} />}
-      {(view === 'reports' || view === 'report') && <Sessions openId={view === 'report' ? sessionId : null} refreshKey={reflection?.interviewId} onPractise={() => void startInterview()} onRetryQuestion={(session, question) => startInterview(session.role, question, false, session.targetId ?? undefined, true)} onOpenDrill={(id, reportId) => { setSessionId(reportId); setReturnReportId(reportId); window.history.pushState({ ...window.history.state, mirrorView: 'report' }, '', '/report'); setPracticeItem(id); go('practice') }} onSaveStory={turn => void saveStoryFromAnswer({ question: turn.question, answer: turn.answer, sourceInterviewId: turn.interviewId, sourceTurnId: turn.id }).then(() => notify('Saved to your stories.')).catch(() => notify('Could not save that story just now.'))} />}
+      {(view === 'reports' || view === 'report') && <Sessions openId={view === 'report' ? sessionId : null} refreshKey={reflection?.interviewId} onPractise={() => void startInterview()} onRetryQuestion={(session, question) => startInterview(session.role, question, session.targetId ?? undefined, true)} onOpenDrill={(id, reportId) => { setSessionId(reportId); setReturnReportId(reportId); window.history.pushState({ ...window.history.state, mirrorView: 'report' }, '', '/report'); setPracticeItem(id); go('practice') }} onSaveStory={turn => void saveStoryFromAnswer({ question: turn.question, answer: turn.answer, sourceInterviewId: turn.interviewId, sourceTurnId: turn.id }).then(() => notify('Saved to your stories.')).catch(() => notify('Could not save that story just now.'))} />}
       {(view === 'prep' || view === 'targets' || view === 'rehearsals') && (<>
         {!targetId && <SavedRehearsals
           email={session.status === 'signedIn' ? session.user.email : null}
@@ -728,19 +746,19 @@ useEffect(() => {
         {targetId && targetId !== 'new' && <SavedRehearsals targetId={targetId}
           onStart={initial => { setRehearsalInitial(initial ? { ...initial, targetId } : undefined); navigateSite('/try') }} />}
         <InterviewPrep
-          onStart={(r, q, speak) => { startInterview(r, q, speak) }}
+          onStart={(r, q) => { startInterview(r, q) }}
           jobId={targetId} onOpenJob={openJob}
-          onPractise={(r, o) => { startInterview(r, o?.question, o?.speak ?? voiceMode, o?.targetId) }}
+          onPractise={(r, o) => { startInterview(r, o?.question, o?.targetId) }}
           onPractiseProbe={q => void startInterview(role, q)} onScreen={id => void startScreening(id)} onAddStory={theme => addStory(theme)} onOpenPractice={() => { setPracticeItem(null); go('practice') }} onOpenSessions={() => go('reports')}
         />
       </>)}
       {view === 'stories' && <Stories initialQuestion={storyQuestion} initialTheme={storyTheme} onInitialConsumed={() => { setStoryQuestion(null); setStoryTheme(null) }} />}
       {view === 'settings' && <SettingsPage voiceSpeed={voiceSpeed} setVoiceSpeed={setVoiceSpeed} language={language} setLanguage={setLanguage} calmMotion={calmMotion} setCalmMotion={setCalmMotion} notify={notify} onResetDemo={resetDemo} onOpenPrivacy={() => go('privacy')} onDeleted={afterDataDeleted} />}
       {view === 'privacy' && <Privacy onBack={() => go('settings')} onOpenSettings={() => go('settings')} />}
-    </main>{preflight && <RoomPreflight screening={preflight.kind === 'screen'} onCancel={() => { setPreflight(null); preflightOpener.current?.focus() }} onChoose={speak => {
+    </main>{preflight && <RoomPreflight screening={preflight.kind === 'screen'} onCancel={() => { setPreflight(null); preflightOpener.current?.focus() }} onChoose={(speak, mode) => {
       const pending = preflight
       setPreflight(null); setVoiceMode(speak)
       if (pending.kind === 'screen') void launchScreening(pending.targetId, speak)
-      else void launchInterview(pending.role, pending.question, speak, pending.targetId, pending.direct)
+      else void launchInterview(pending.role, pending.question, speak, pending.targetId, pending.direct, mode)
     }} />}{toast && <div className="toast" role="status">{toast}</div>}</div>
 }

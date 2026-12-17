@@ -13,6 +13,7 @@ import {
   decodeEnvelope,
   type Envelope,
   type HelloPayload,
+  type VoiceCoachMode,
   type FinalizeTurnPayload,
   type InterruptPayload,
   type MutePayload,
@@ -52,6 +53,7 @@ export class VoiceClient {
   /** True after an interrupt until the next tts_start — stale tts_audio is dropped. */
   private playbackInterrupted = false
 
+  private coachMode: VoiceCoachMode | undefined
   private readonly resumeWindowMs: number
   private readonly backoff: { initialMs: number; maxMs: number }
   private readonly onConnectionChange?: (connected: boolean) => void
@@ -89,10 +91,11 @@ export class VoiceClient {
   }
 
   /** Connect and open the session. Resolves on session_ready, rejects on open/error failure. */
-  connect(interviewId: string): Promise<string> {
+  connect(interviewId: string, coachMode = this.coachMode): Promise<string> {
     if (this.connecting || this.isConnected) return Promise.reject(new Error('already_connected'))
     this.closedByUser = false
     this.interviewId = interviewId
+    this.coachMode = coachMode
 
     return new Promise((resolve, reject) => {
       const ws = new WebSocket(this.url)
@@ -133,6 +136,7 @@ export class VoiceClient {
         this.onConnectionChange?.(true)
         const hello: HelloPayload = {
           interviewId,
+          ...(coachMode ? { coachMode } : {}),
           token: 'cookie', // the server ignores this: identity comes from the session cookie on the upgrade
           ...(this.sessionId && Date.now() - this.sessionStartedAt < this.resumeWindowMs
             ? { resumeSessionId: this.sessionId }
@@ -254,6 +258,14 @@ export class VoiceClient {
 
   finalizeTurn(turnId: string): void {
     this.send(MSG.FINALIZE_TURN, { turnId } satisfies FinalizeTurnPayload)
+  }
+
+  repeatQuestion(turnId: string): void {
+    this.send(MSG.REPEAT_QUESTION, { turnId })
+  }
+
+  requestHint(turnId: string): void {
+    this.send(MSG.REQUEST_HINT, { turnId })
   }
 
   interrupt(turnId?: string): void {

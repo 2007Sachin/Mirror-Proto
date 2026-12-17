@@ -14,6 +14,7 @@ import {
   voiceStateToOrbState,
   type OrbState,
   type VoiceState,
+  type VoiceCoachMode,
 } from './protocol'
 
 export type MirroredVoiceState = VoiceState | 'requesting_permission' | 'inactive'
@@ -38,10 +39,12 @@ export interface VoiceSessionApi {
   isMuted: boolean
   /** True once the mic is live and the WS session is established. */
   active: boolean
-  start: (interviewId: string) => Promise<boolean>
+  start: (interviewId: string, mode?: VoiceCoachMode) => Promise<boolean>
   stop: () => void
   retry: () => void
   interrupt: () => void
+  repeatQuestion: () => void
+  requestHint: () => void
   mute: (muted: boolean) => void
   /** Leave voice mode without touching the text composer. */
   continueByTyping: () => void
@@ -77,6 +80,7 @@ export function useVoiceSession(options: {
   })
   const unavailableRef = useRef(false)
   const interviewIdRef = useRef<string | null>(null)
+  const coachModeRef = useRef<VoiceCoachMode>('mock')
 
   const clientRef = useRef<VoiceClient | null>(null)
   const captureRef = useRef<AudioCapture | null>(null)
@@ -123,13 +127,14 @@ export function useVoiceSession(options: {
     setActive(false)
   }, [])
 
-  const start = useCallback(async (interviewId: string): Promise<boolean> => {
+  const start = useCallback(async (interviewId: string, mode: VoiceCoachMode = 'mock'): Promise<boolean> => {
     stoppedByUserRef.current = false
     unavailableRef.current = false
     setError(null)
     setPartialTranscript('')
     setFinalTranscript('')
     interviewIdRef.current = interviewId
+    coachModeRef.current = mode
 
     // 1. Mic permission is a purely client-side, user-gated phase.
     setVoiceState('requesting_permission')
@@ -183,13 +188,13 @@ export function useVoiceSession(options: {
     })
 
     client.on(MSG.QUESTION, payload => {
-      const { turnId, text, questionIndex } = payload as { turnId: string; text: string; questionIndex: number }
+      const { turnId, text, questionIndex, repeated } = payload as { turnId: string; text: string; questionIndex: number; repeated?: boolean }
       lastTurnIdRef.current = turnId
       playbackCompletedRef.current.delete(turnId)
-      finalizedTurnsRef.current.delete(turnId)
       setQuestionText(text)
+      if (repeated) return // Same turn; keep the voice draft and the existing save guard.
+      finalizedTurnsRef.current.delete(turnId)
       setNudgeText('')
-      // A repeated question reuses its turn: let the learner finish it again.
       finalizeSentRef.current.delete(turnId)
       setFinalTranscript('')
       setPartialTranscript('')
@@ -284,7 +289,7 @@ export function useVoiceSession(options: {
     playbackRef.current = playback
 
     try {
-      await client.connect(interviewId)
+      await client.connect(interviewId, mode)
     } catch (err) {
       capture.stop()
       captureRef.current = null
@@ -319,7 +324,7 @@ export function useVoiceSession(options: {
     const interviewId = interviewIdRef.current
     if (!interviewId) return
     setError(null)
-    void start(interviewId)
+    void start(interviewId, coachModeRef.current)
   }, [start])
 
   const interrupt = useCallback(() => {
@@ -329,6 +334,18 @@ export function useVoiceSession(options: {
     client.interrupt(turnId)
     playbackRef.current?.cancel()
     serverSpeakingRef.current = false
+  }, [])
+
+  const repeatQuestion = useCallback(() => {
+    const client = clientRef.current
+    const turnId = client?.currentTurnId ?? lastTurnIdRef.current
+    if (client && turnId) client.repeatQuestion(turnId)
+  }, [])
+
+  const requestHint = useCallback(() => {
+    const client = clientRef.current
+    const turnId = client?.currentTurnId ?? lastTurnIdRef.current
+    if (client && turnId && coachModeRef.current === 'coached') client.requestHint(turnId)
   }, [])
 
   const mute = useCallback((muted: boolean) => {
@@ -381,12 +398,14 @@ export function useVoiceSession(options: {
     stop,
     retry,
     interrupt,
+    repeatQuestion,
+    requestHint,
     mute,
     continueByTyping,
     commitSpokenAnswer,
     failureNotice,
   }), [
     voiceState, orbState, partialTranscript, finalTranscript, questionText, nudgeText, error,
-    inputLevel, outputLevel, isMuted, active, start, stop, retry, interrupt, mute, continueByTyping, commitSpokenAnswer, failureNotice,
+    inputLevel, outputLevel, isMuted, active, start, stop, retry, interrupt, repeatQuestion, requestHint, mute, continueByTyping, commitSpokenAnswer, failureNotice,
   ])
 }

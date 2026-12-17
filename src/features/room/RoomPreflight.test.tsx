@@ -36,3 +36,14 @@ it('keeps keyboard focus inside and returns cancel on Escape', async () => {
   fireEvent.keyDown(dialog, { key: 'Escape' })
   expect(cancel).toHaveBeenCalledOnce()
 })
+
+it('puts voice first and carries the chosen practice style to the orb room', async () => {
+  vi.mocked(request).mockResolvedValue({ voice: { provider: 'sarvam' } })
+  const choose = vi.fn()
+  render(<RoomPreflight screening={false} onChoose={choose} onCancel={() => {}} />)
+  await screen.findByRole('radio', { name: /coached practice/i })
+  expect(screen.getAllByRole('button')[0].textContent).toBe('Speak my answers')
+  fireEvent.click(screen.getByRole('radio', { name: /mock interview/i }))
+  fireEvent.click(screen.getByRole('button', { name: 'Speak my answers' }))
+  expect(choose).toHaveBeenCalledWith(true, 'mock')
+})

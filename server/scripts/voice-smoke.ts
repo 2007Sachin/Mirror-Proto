@@ -26,7 +26,7 @@ async function main() {
   })
   const http = createServer()
   const gateway = createVoiceGateway({
-    env: makeEnv(),
+    env: makeEnv({ voiceLocalOnly: true }),
     auth: testAuth(),
     repoFor: () => repo,
     stt: createMockStt({ finalText: 'I owned the research and simplified onboarding after the product update.', emitPartials: false }),
@@ -44,7 +44,7 @@ async function main() {
   await new Promise<void>(resolve => http.listen(0, '127.0.0.1', resolve))
   const addr = http.address()
   const port = typeof addr === 'object' && addr ? addr.port : 0
-  const ws = new WebSocket(`ws://127.0.0.1:${port}/ws/voice`, { headers: { 'x-test-user': 'dev' } })
+  const ws = new WebSocket(`ws://127.0.0.1:${port}/ws/voice`, { headers: { 'x-test-user': 'dev', Origin: `http://127.0.0.1:${port}` } })
   const msgs: { type: string; payload?: { turnId?: string; questionIndex?: number; state?: string } }[] = []
   await new Promise<void>((resolve, reject) => {
     ws.on('open', () => resolve())
@@ -71,14 +71,13 @@ async function main() {
   let seq = 0
   ws.send(envelope('hello', seq++, { interviewId: interview.id, token: 'dev' }))
   for (let i = 0; i < 4; i++) {
-    const ttsBefore = msgs.filter(m => m.type === 'tts_end').length
     await wait(() => msgs.some(m => m.type === 'question' && m.payload?.questionIndex === i))
-    await wait(() => msgs.filter(m => m.type === 'tts_end').length > ttsBefore)
     const question = [...msgs].reverse().find(m => m.type === 'question' && m.payload?.questionIndex === i)
     const sessionId = msgs.find(m => m.type === 'session_ready')?.payload as { sessionId?: string } | undefined
     const turnId = question?.payload?.turnId
-    ws.send(envelope('playback_complete', seq++, { turnId }, sessionId?.sessionId ?? null, turnId ?? null))
+    await wait(() => msgs.some(m => m.type === 'tts_end' && m.payload?.turnId === turnId))
     const listenBefore = msgs.filter(m => m.type === 'state' && m.payload?.state === 'listening').length
+    ws.send(envelope('playback_complete', seq++, { turnId }, sessionId?.sessionId ?? null, turnId ?? null))
     await wait(() => msgs.filter(m => m.type === 'state' && m.payload?.state === 'listening').length > listenBefore)
     ws.send(Buffer.alloc(640))
     ws.send(envelope('finalize_turn', seq++, { turnId }, sessionId?.sessionId ?? null, turnId ?? null))

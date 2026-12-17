@@ -19,21 +19,13 @@ export interface VoiceSession {
   tombstonedAt: number | null
   /** Opening prompt vs post-answer follow-up; playback_complete must not skip a question. */
   pendingPlayback: 'none' | 'opening' | 'next' | 'line'
-  /** Nudge state for the current turn (see gateway armSilence). */
-  silenceTimer: ReturnType<typeof setTimeout> | null
-  nudgeCount: number
-  /** Last time words were added (or the question ended); the silence clock. */
-  lastPartialAt: number
-  partialWords: number
-  turnStartedAt: number
-  rambleOffered: boolean
-  /** When the last nudge fired (or would have, in shadow mode); speech within 3 s of it is logged as a talk-over. */
-  lastNudgeAt: number | null
-  /** Scripted variants already used in this call, so none repeats back to back. */
-  usedLines: Set<string>
+  coachMode: 'mock' | 'coached'
+  /** Snapshot of the question presented to this session; never inferred from audio. */
+  currentQuestion: string
 }
 
 export interface CreateSessionInput {
+  coachMode?: VoiceSession['coachMode']
   workspace: string
   interviewId: string
   questionIndex: number
@@ -65,14 +57,8 @@ export class SessionManager {
       muted: false,
       tombstonedAt: null,
       pendingPlayback: 'none',
-      silenceTimer: null,
-      nudgeCount: 0,
-      lastPartialAt: 0,
-      partialWords: 0,
-      turnStartedAt: 0,
-      rambleOffered: false,
-      lastNudgeAt: null,
-      usedLines: new Set(),
+      coachMode: input.coachMode ?? 'mock',
+      currentQuestion: '',
     }
     this.sessions.set(id, session)
     return session

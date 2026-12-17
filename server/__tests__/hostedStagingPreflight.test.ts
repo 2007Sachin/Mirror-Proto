@@ -36,7 +36,14 @@ describe('offline hosted staging preflight', () => {
   it('rejects a workers.dev route, preview aliases, or an enabled checked-in gate', () => {
     const result = validateHostedStaging({ ...config, workers_dev: false, preview_urls: true, routes: ['*.example.test/*'], vars: { ...config.vars, MIRROR_HOSTED_STAGING: '1' } }, synthetic)
     expect(result.ok).toBe(false)
-    expect(errors(result)).toEqual(expect.arrayContaining(['card-free workers_dev must be true for the single workers.dev hostname', 'preview_urls must be false', 'routes and zone bindings must be absent', 'checked-in hosted staging must remain disabled']))
+    expect(errors(result)).toEqual(expect.arrayContaining(['card-free workers_dev must be true for the single workers.dev hostname', 'preview_urls must be false', 'routes and zone bindings must be absent', expect.stringContaining('checked-in hosted staging must remain disabled')]))
+  })
+
+  it('keeps live staging settings on deploy while leaving new Workers disabled by default', () => {
+    expect(config.keep_vars).toBe(true)
+    expect(config.vars).not.toHaveProperty('MIRROR_HOSTED_STAGING')
+    expect(errors(validateHostedStaging({ ...config, keep_vars: false }, synthetic))).toContain('card-free deploys must preserve dashboard variables (keep_vars)')
+    expect(errors(validateHostedStaging({ ...config, vars: { ...config.vars, MIRROR_HOSTED_STAGING: '0' } }, synthetic))).toContainEqual(expect.stringContaining('omit MIRROR_HOSTED_STAGING'))
   })
 
   it('rejects non-TLS database settings and auth/JWKS origin mismatch', () => {

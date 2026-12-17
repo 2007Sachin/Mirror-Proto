@@ -11,7 +11,7 @@ const noop = () => {}
 const makeVoice = (extra: Record<string, unknown> = {}) => ({
   voiceState: 'listening', orbState: 'idle', partialTranscript: '', finalTranscript: '', questionText: '', error: null, nudgeText: '',
   inputLevel: 0, outputLevel: 0, isMuted: false, active: true,
-  start: async () => true, stop: noop, retry: noop, interrupt: vi.fn(), mute: vi.fn(), continueByTyping: noop, commitSpokenAnswer: noop, ...extra,
+  start: async () => true, stop: noop, retry: noop, interrupt: vi.fn(), repeatQuestion: vi.fn(), requestHint: vi.fn(), mute: vi.fn(), continueByTyping: noop, commitSpokenAnswer: vi.fn(), ...extra,
 }) as unknown as InterviewProps['voice']
 const props = (extra: Partial<InterviewProps> = {}): InterviewProps => ({
   question: 'Tell me about a project you are proud of.', questionIndex: 0, totalDots: 4, isLast: false, focusLabel: 'Ownership',
@@ -123,5 +123,35 @@ describe('Interview room: starting in typing mode', () => {
     render(<Interview {...props({ ...typing(), flowText: 'This interview could not be found.', onStartNew: vi.fn() })} />)
     act(() => { vi.advanceTimersByTime(10000) })
     expect(screen.getAllByRole('alert').some(a => /could not be found/.test(a.textContent ?? ''))).toBe(true)
+  })
+})
+
+describe('voice-first orb room', () => {
+  it('has no chat, makes captions opt-in, and supports explicit repeat and help', () => {
+    const voice = makeVoice({ partialTranscript: 'I checked the totals' })
+    render(<Interview {...props({ voice, coachMode: 'coached' })} />)
+    expect(screen.queryByRole('log')).toBeNull()
+    expect(screen.queryByRole('textbox')).toBeNull()
+    expect(screen.queryByText('I checked the totals')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Captions' }))
+    expect(screen.getByText('I checked the totals')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Repeat question aloud' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Ask for a hint' }))
+    expect(voice.repeatQuestion).toHaveBeenCalledOnce()
+    expect(voice.requestHint).toHaveBeenCalledOnce()
+  })
+  it('keeps Mock quiet and lets final-only speech recognition submit explicitly', () => {
+    const voice = makeVoice()
+    render(<Interview {...props({ voice, coachMode: 'mock' })} />)
+    expect(screen.queryByRole('button', { name: 'Ask for a hint' })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'I’m done' }))
+    expect(voice.commitSpokenAnswer).toHaveBeenCalledOnce()
+  })
+  it('offers an explicit interruption without turning background audio into intent', () => {
+    const voice = makeVoice({ voiceState: 'speaking' })
+    render(<Interview {...props({ voice, orb: 'speaking' })} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Take my turn' }))
+    expect(voice.interrupt).toHaveBeenCalledOnce()
+    expect(voice.commitSpokenAnswer).not.toHaveBeenCalled()
   })
 })

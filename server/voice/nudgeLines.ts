@@ -16,12 +16,26 @@ export const LINES: Record<LineKind, readonly string[]> = {
   repeat: ['Of course, here it is again.', 'Sure, let me say that again.', 'No problem, once more.'],
 }
 
-const REPEAT_RE = /\b(repeat (that|the question|it)|say (that|it|the question) again|can you repeat|could you repeat|one more time|pardon|come again)\b/
+const normalize = (t: string) => t.toLowerCase().replace(/[.,!?;:]/g, ' ').replace(/\s+/g, ' ').trim()
 
-/** A short utterance that asks for the question again. A long answer that merely contains the word is an answer. */
-export function isRepeatRequest(transcript: string): boolean {
-  const t = transcript.toLowerCase().replace(/[^a-z' ]+/g, ' ').trim()
-  return t.split(/\s+/).length <= 8 && REPEAT_RE.test(t)
+// Whole-utterance matching matters: “I would try it one more time” is an answer.
+export function isRepeatRequest(text: string): boolean {
+  return /^(?:please )?(?:(?:(?:can|could|would) you )?(?:please )?(?:repeat(?: that| it| the question)?|say (?:that|it|the question) again)|one more time|pardon|come again)(?: please)?$/.test(normalize(text))
+}
+
+export function isHintRequest(text: string): boolean {
+  return /^(?:please )?(?:(?:(?:can|could|would) you )?(?:give|offer) me (?:a|one) hint|(?:can|could|may) i (?:have|get) (?:a|one) hint|a hint|hint)(?: please)?$/.test(normalize(text))
+}
+
+/** One concrete scaffold, not a model-written answer or a judgment of the speaker. */
+export function questionHint(question: string): string {
+  if (/tell me about yourself|introduce yourself|background/i.test(question))
+    return 'Start with what you do now. Pick one project and say how it connects to this role.'
+  if (/sql|query|join|dataset|metric|measure/i.test(question))
+    return 'Name what you would measure first. Then explain one check you would make before trusting the number.'
+  if (/decision|trade.?off|prioriti[sz]/i.test(question))
+    return 'Name the two options you considered. What tipped the decision toward one of them?'
+  return 'Pick one example. Say what you personally did, then describe what changed.'
 }
 
 /** Pick a variant not yet used in this call; when all are used, start over but never repeat the last. */

@@ -9,11 +9,19 @@ export const createInterviewSchema = z.object({
   warmUp: z.boolean().optional(),
   /** A realistic screening call. The route that builds its questions belongs to the screen feature. */
   kind: z.enum(['practice', 'screen']).optional(),
+  /** A coached rep on one explicit question, with no greeting or generated follow-ups. */
+  firstRep: z.boolean().optional(),
   targetId: z.string().uuid().optional(),
   timeCapMinutes: z.number().int().min(5).max(10).optional(),
   questionCount: z.number().int().min(5).max(8).optional(),
   /** Test-only plumbing: the screen feature replaces this with its own builder. */
   questions: z.array(z.string().trim().min(8).max(300).endsWith('?')).min(5).max(8).optional(),
+}).superRefine((body, ctx) => {
+  if (!body.firstRep) return
+  if (!body.openingQuestion) ctx.addIssue({ code: 'custom', path: ['openingQuestion'], message: 'A first rep requires a question.' })
+  if (body.kind === 'screen' || body.warmUp || body.targetId || body.questions || body.questionCount || body.timeCapMinutes) {
+    ctx.addIssue({ code: 'custom', path: ['firstRep'], message: 'A first rep is untimed standalone practice without a warm-up.' })
+  }
 })
 
 export const addTurnSchema = z.object({

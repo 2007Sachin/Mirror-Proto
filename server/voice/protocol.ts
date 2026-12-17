@@ -18,6 +18,7 @@ const baseFields = {
 
 const helloPayload = z.object({
   interviewId: z.string().min(1).max(128),
+  coachMode: z.enum(['mock', 'coached']).optional(),
   token: z.string().max(256).optional(), // ignored: identity comes from the session cookie
   resumeSessionId: z.string().max(128).optional(),
 })
@@ -36,6 +37,8 @@ export const clientMessageSchema = z
         if (!r.success) ctx.addIssue({ code: 'custom', message: 'invalid_hello_payload' })
         break
       }
+      case 'request_hint':
+      case 'repeat_question':
       case 'finalize_turn':
       case 'playback_complete': {
         const r = turnIdPayload.safeParse(msg.payload)

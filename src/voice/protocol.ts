@@ -33,6 +33,8 @@ export const MSG = {
   HELLO: 'hello',
   AUDIO_CHUNK: 'audio_chunk',
   FINALIZE_TURN: 'finalize_turn',
+  REPEAT_QUESTION: 'repeat_question',
+  REQUEST_HINT: 'request_hint',
   INTERRUPT: 'interrupt',
   MUTE: 'mute',
   PING: 'ping',
@@ -92,10 +94,12 @@ export function voiceStateToOrbState(state: VoiceState | 'requesting_permission'
 }
 
 // ---- Payload shapes ----
+export type VoiceCoachMode = 'mock' | 'coached'
 export interface HelloPayload {
   interviewId: string
   token: string
   resumeSessionId?: string
+  coachMode?: VoiceCoachMode
 }
 export interface SessionReadyPayload {
   sessionId: string

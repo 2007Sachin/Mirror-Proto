@@ -338,8 +338,17 @@ export function buildApp(deps: AppDeps): Hono {
     const repo = c.get('repo')
     const body = createInterviewSchema.parse(await c.req.json().catch(() => ({})))
     if (deps.atomicInterview) return c.json(await deps.atomicInterview.create(c.get('workspace'), c.req.header('Idempotency-Key'), body), 201)
-    // The First Interview queues a personalised opener for the FIRST interview in the role it was built for.
     const workspace = c.get('workspace')
+    if (body.firstRep && body.openingQuestion) {
+      const interview = await repo.createInterview(workspace, {
+        role: body.role,
+        industry: body.industry,
+        openingQuestion: body.openingQuestion,
+        questionCap: 1,
+      })
+      return c.json(serializeInterview(interview, [], null), 201)
+    }
+    // The First Interview queues a personalised opener for the FIRST interview in the role it was built for.
     const profile = await repo.getProfile(workspace)
     const queued = profile && profile.role === body.role && (await repo.listInterviewsByRole(workspace, body.role)).length === 0
     if (body.kind === 'screen') {

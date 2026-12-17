@@ -318,6 +318,9 @@ export function createUserRepository(client: Db, userId: string, opts: { screenD
 
     async createInterview(workspace: string, input: CreateInterviewInput): Promise<InterviewRow> {
       const isScreen = input.kind === 'screen'
+      // A one-question rep must never turn into a full interview after a server restart.
+      // Legacy screen metadata can fall back to memory, but this cap must be persisted.
+      if (!ready && !isScreen && input.questionCap === 1) throw new PersistenceError('storage_not_ready')
       // Without the migration the turns check allows indexes 0..3 only, so a screen is clamped to four questions.
       const asked = input.askedQuestions?.length ? input.askedQuestions : [input.openingQuestion]
       const questions = isScreen && !ready ? asked.slice(0, 4) : asked

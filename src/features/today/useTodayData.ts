@@ -18,7 +18,7 @@ function todayIso(): string {
 
 /** Everything Today needs, fetched in parallel. Each section is `ready` as soon as its own data arrives; a failure never blanks the rest. */
 export function useTodayData(): TodayData {
-  const [rehearsal, setRehearsal] = useState<Slot<TodayInput['rehearsal']>>(loading)
+  const [rehearsal, setRehearsal] = useState<Slot<NonNullable<TodayInput['rehearsalHistory']>>>(loading)
   const [profile, setProfile] = useState<Slot<TodayInput['profile']>>(loading)
   const [coach, setCoach] = useState<Slot<TodayInput['coachNote']>>(loading)
   const [interviews, setInterviews] = useState<Slot<TodayInput['interviews']>>(loading)
@@ -36,7 +36,7 @@ export function useTodayData(): TodayData {
     // A 404 (no profile yet) and any other coach failure both mean "no note": buildToday falls back to the next branch.
     const none = <T,>(set: (s: Slot<T>) => void) => () => { if (live) set({ value: null, status: 'ready' }) }
 
-    rehearsalApi.list().then(rows => { if (live) setRehearsal({ value: rows[0] ?? null, status: 'ready' }) }).catch(none(setRehearsal))
+    rehearsalApi.list().then(rows => { if (live) setRehearsal({ value: rows.slice(0, 30), status: 'ready' }) }).catch(none(setRehearsal))
     api.getProfile().then(ok(setProfile)).catch(none(setProfile))
     api.coachNote().then(ok(setCoach)).catch(none(setCoach))
     api.practiceSummary().then(ok(setSummary)).catch(bad(setSummary))
@@ -79,7 +79,7 @@ export function useTodayData(): TodayData {
   const first = (...s: SectionStatus[]): SectionStatus => (s.includes('loading') ? 'loading' : s.includes('error') ? 'error' : 'ready')
   return {
     input: {
-      rehearsal: rehearsal.value, profile: profile.value, coachNote: coach.value, interviews: interviews.value, completedSessions: sessions.value,
+      rehearsal: rehearsal.value?.[0] ?? null, rehearsalHistory: rehearsal.value ?? [], profile: profile.value, coachNote: coach.value, interviews: interviews.value, completedSessions: sessions.value,
       summary: summary.value, targets: targets.value, stories: stories.value, retryAttempts: retries.value, tracks,
     },
     status: {

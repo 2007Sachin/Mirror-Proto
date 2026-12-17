@@ -232,8 +232,12 @@ export class ApiError extends Error {
 export const api = {
   health: () => request<{ status: string; mode: string; uptime: number; voice: { provider: string } }>('/health'),
   /** `targetId` ties a practice round to one job, so follow-ups can aim at that job's gaps. */
-  createInterview: (role: string, industry?: string, openingQuestion?: string, targetId?: string, warmUp = true) =>
-    LOCAL_ATOMIC ? withAtomicKey(sessionStorage, 'create', key => request<InterviewSession>('/interviews', { method: 'POST', headers: { 'Idempotency-Key': key }, body: JSON.stringify({ role, industry, openingQuestion, targetId, warmUp }) })) : request<InterviewSession>('/interviews', { method: 'POST', body: JSON.stringify({ role, industry, openingQuestion, targetId, warmUp }) }),
+  createInterview: (role: string, industry?: string, openingQuestion?: string, targetId?: string, warmUp = true, firstRep?: boolean) => {
+    const body = JSON.stringify({ role, industry, openingQuestion, targetId, warmUp, firstRep })
+    return LOCAL_ATOMIC
+      ? withAtomicKey(sessionStorage, 'create', key => request<InterviewSession>('/interviews', { method: 'POST', headers: { 'Idempotency-Key': key }, body }))
+      : request<InterviewSession>('/interviews', { method: 'POST', body })
+  },
   /** Newest first. No arguments gives the recent few; Sessions pages with limit and a `before` createdAt cursor. */
   listInterviews: (page?: { limit?: number; before?: string }) => {
     const q = new URLSearchParams()

@@ -1,0 +1,5 @@
+.analytics-lab { width: min(100%, 570px); min-width: 0; text-align:left; border:1px solid var(--p-line-strong, #bca6cb); border-radius:14px; background:var(--p-surface,#fff); color:var(--p-ink,#221530) }
+.analytics-lab > summary { cursor:pointer; min-height:44px; padding:12px 14px; font-weight:660 }
+.analytics-lab > summary svg { display:inline; vertical-align:middle; margin:0 4px 2px }
+.analytics-lab__body { min-width:0; padding:0 14px 14px }
+@media(max-width:380px){.analytics-lab__body{padding-inline:8px}}

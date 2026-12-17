@@ -27,10 +27,12 @@ export default function FirstInterview({
   onDone,
   onBack,
   initialProfile = null,
+  isFirstRep = !initialProfile,
 }: {
   onDone: (profile: Profile, saved: boolean) => void
   onBack: () => void
   initialProfile?: Profile | null
+  isFirstRep?: boolean
 }) {
   const [draft, setDraft] = useState<SetupDraft>(() => {
     if (initialProfile) {
@@ -81,7 +83,7 @@ export default function FirstInterview({
     <main className="practice-setup__main" aria-labelledby="setup-title">
       <p className="practice-setup__eyebrow">A quick start</p>
       <h1 id="setup-title">Set up your practice</h1>
-      <p className="practice-setup__intro">Choose a role to tailor your practice. Interview answers are the default.</p>
+      <p className="practice-setup__intro">{isFirstRep ? 'Pick what you’re preparing for. Then preview your first question.' : 'Choose a role and what you’d like to practise.'}</p>
 
       <fieldset>
         <legend>What role are you preparing for?</legend>
@@ -102,8 +104,8 @@ export default function FirstInterview({
 
       {error && <p className="practice-setup__error" role="alert">{error}</p>}
       <div className="practice-setup__actions">
-        <button type="button" className="practice-setup__primary" disabled={busy} onClick={() => void save()}>{busy ? 'Saving…' : 'Continue'}</button>
-        {initialProfile ? <button type="button" className="practice-setup__skip" disabled={busy} onClick={onBack}>Cancel</button> : <button type="button" className="practice-setup__skip" disabled={busy} onClick={() => void save(true)}>Skip for now</button>}
+        <button type="button" className="practice-setup__primary" disabled={busy} onClick={() => void save()}>{busy ? 'Saving…' : isFirstRep ? 'See my first question' : 'Save preferences'}</button>
+        {initialProfile ? <button type="button" className="practice-setup__skip" disabled={busy} onClick={onBack}>Cancel</button> : <button type="button" className="practice-setup__skip" disabled={busy} onClick={() => void save(true)}>Try a general question</button>}
       </div>
       <p className="practice-setup__note">No résumé or personal introduction needed. You can change these choices later.</p>
     </main>

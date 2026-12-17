@@ -24,7 +24,9 @@ const transcript = 'I compared distinct orders before and after the join and rem
 const repo = createMemoryRepository()
 const user = 'orb-browser-smoke'
 await repo.ensureWorkspace(user)
-const interview = await repo.createInterview(user, { role: 'Product Analyst', industry: 'Technology / SaaS', openingQuestion: first })
+const interviewInput = {role:'Product Analyst', industry:'Technology / SaaS', openingQuestion:first}
+const interview = await repo.createInterview(user,interviewInput)
+const screenInterview = await repo.createInterview(user,interviewInput)
 
 // One opening tone then silence. We observe actual PCM frames arriving from Chromium,
 // including at least 2 seconds of quiet after the tone, before clicking the finish action.
@@ -56,15 +58,18 @@ import {createRoot} from 'react-dom/client'
 import Interview from './src/pages/Interview'
 import {useVoiceSession} from './src/voice/useVoiceSession'
 const noop=()=>{}
+const isScreen=new URLSearchParams(location.search).has('screen')
+const id=isScreen?${JSON.stringify(screenInterview.id)}:${JSON.stringify(interview.id)}
 function App(){
   const [question,setQuestion]=useState(${JSON.stringify(first)}),[index,setIndex]=useState(0),[answer,setAnswer]=useState('')
   const voice=useVoiceSession({onQuestion:(q,i)=>{setQuestion(q);setIndex(i)}})
   return <Interview question={question} questionIndex={index} totalDots={4} isLast={false}
     focusLabel="Product Analyst" answers={[]} orb={voice.orbState} voice={voice} flowText={null}
     canRetry={false} waiting={false} busy={false} answer={answer} setAnswer={setAnswer}
-    sessionId={${JSON.stringify(interview.id)}} onSubmit={()=>{throw Error('Unexpected typed answer')}}
-    onSwitchToType={()=>voice.continueByTyping()} onSwitchToSpeak={()=>voice.start(${JSON.stringify(interview.id)},'coached')}
-    onEnd={voice.stop} onContinueLater={voice.stop} onRetry={noop} coachMode="coached" calmMotion />
+    sessionId={id} onSubmit={()=>{throw Error('Unexpected typed answer')}}
+    onSwitchToType={()=>voice.continueByTyping()} onSwitchToSpeak={()=>voice.start(id,isScreen?'mock':'coached')}
+    onEnd={voice.stop} onContinueLater={voice.stop} onRetry={noop} coachMode={isScreen?'mock':'coached'}
+    screen={isScreen?{remainingSeconds:90,totalSeconds:90,onEnd:voice.stop}:undefined} calmMotion />
 }
 createRoot(document.getElementById('root')).render(<App />)`
 const bundle = await build({stdin:{contents:source,resolveDir:process.cwd(),loader:'tsx'},bundle:true,
@@ -73,7 +78,7 @@ const bundle = await build({stdin:{contents:source,resolveDir:process.cwd(),load
 const assets = Object.fromEntries(bundle.outputFiles.map(f=>['/'+f.path.split('/').at(-1),f.contents]))
 const html = '<!doctype html><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="stylesheet" href="/orb-fixture.css"><div id="root"></div><script src="/orb-fixture.js"></script>'
 const http = createServer((req,res)=>{
-  if(req.url==='/'){res.setHeader('Content-Type','text/html');res.end(html);return}
+  if(req.url==='/'||req.url==='/?screen'){res.setHeader('Content-Type','text/html');res.end(html);return}
   if(assets[req.url]){res.setHeader('Content-Type',req.url.endsWith('.css')?'text/css':'text/javascript');res.end(assets[req.url]);return}
   res.writeHead(404);res.end()
 })
@@ -90,7 +95,7 @@ try{
   await new Promise(r=>http.listen(0,'127.0.0.1',r))
   const origin='http://127.0.0.1:'+http.address().port
   browser=await chromium.launch({executablePath:process.env.CHROMIUM_EXECUTABLE,headless:true,args:[
-    '--no-sandbox','--no-proxy-server','--disable-background-networking','--autoplay-policy=no-user-gesture-required',
+    '--no-sandbox','--disable-dev-shm-usage','--disable-gpu','--no-proxy-server','--disable-background-networking','--autoplay-policy=no-user-gesture-required',
     '--use-fake-ui-for-media-stream','--use-fake-device-for-media-stream','--use-file-for-fake-audio-capture='+wav,
     '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1']})
   const ctx=await browser.newContext({viewport:{width:390,height:844},permissions:['microphone'],reducedMotion:'reduce'})
@@ -98,16 +103,18 @@ try{
     new URL(r.request().url()).origin===origin?r.continue():r.abort())
   const page=await ctx.newPage();page.setDefaultTimeout(10000)
   const events=[], commands=[], pageErrors=[]
+  let sentPcm=0
   page.on('pageerror',e=>pageErrors.push(e.message))
   page.on('websocket',ws=>{
     assert.equal(ws.url(),origin.replace('http:','ws:')+'/ws/voice')
     ws.on('framereceived',f=>{if(typeof f.payload==='string')events.push(JSON.parse(f.payload))})
-    ws.on('framesent',f=>{if(typeof f.payload==='string')commands.push(JSON.parse(f.payload))})
+    ws.on('framesent',f=>{if(typeof f.payload==='string')commands.push(JSON.parse(f.payload));else sentPcm++})
   })
   await page.goto(origin)
   await page.getByRole('heading',{name:first}).waitFor()
+  assert.equal(commands.length,0,'no voice connection until the candidate starts it')
   await page.getByRole('button',{name:/^(Speak|Speak my answers)$/}).first().click()
-  await until(()=>quiet>=100,'did not observe 2 seconds of quiet PCM following non-silent input')
+  await until(()=>quiet>=100,'did not observe 2 seconds of quiet PCM following non-silent input').catch(err=>{throw Error(err.message+'; capture='+JSON.stringify({received,sentPcm,voiced,quiet,events:events.map(e=>e.type),pageErrors}))})
   const q=events.find(e=>e.type==='question')
   assert.ok(q?.turnId)
   assert.ok(events.some(e=>e.type==='partial_transcript'&&e.payload.text===transcript))
@@ -133,7 +140,38 @@ try{
   await assistance('Ask for a hint','request_hint',e=>e.type==='nudge'&&e.payload.reason==='requested_hint')
   await assistance('Repeat question aloud','repeat_question',e=>e.type==='question'&&e.payload.repeated===true)
   await page.getByLabel('Live captions').getByText(transcript,{exact:false}).last().waitFor()
+  const moment=page.getByRole('button',{name:'Give me a moment',exact:true})
+  const resume=page.getByRole('button',{name:'Resume speaking',exact:true})
+  const done=page.getByRole('button',{name:'I’m done',exact:true})
+  const muteEvents=()=>commands.filter(e=>e.type==='mute').map(e=>e.payload.muted)
+  await moment.click()
+  await page.getByText('Microphone muted while you think',{exact:true}).waitFor()
+  await until(()=>muteEvents().at(-1)===true,'hold did not send mute')
+  assert.ok(await done.isDisabled())
+  assert.ok(await page.getByRole('heading',{name:first}).isVisible())
+  assert.ok(await page.getByLabel('Live captions').getByText(transcript,{exact:false}).last().isVisible())
+  assert.equal(await page.getByRole('alertdialog').count(),0)
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>window.innerWidth),false)
+  const heldFrames=sentPcm
+  const heldEvents=events.length
+  await page.keyboard.press('m') // Mute shortcut must not defeat the hold.
+  await pause(750)
+  assert.equal(sentPcm,heldFrames,'browser sent PCM while candidate was thinking')
+  assert.ok(!events.slice(heldEvents).some(e=>e.type==='nudge'||e.type==='turn_accepted'),'server changed the turn while holding')
+  assert.equal(finalized,0)
   if(process.env.ORB_QA_SCREENSHOT) await page.screenshot({path:process.env.ORB_QA_SCREENSHOT})
+  await resume.click()
+  await page.getByText('Microphone on',{exact:true}).waitFor()
+  await until(()=>sentPcm>heldFrames && muteEvents().at(-1)===false,'explicit resume did not restart audio')
+  // A manual mute must survive entering and leaving think time.
+  await page.getByRole('button',{name:'Mute microphone',exact:true}).click()
+  await moment.click()
+  await resume.click()
+  await page.getByText('Microphone muted',{exact:true}).waitFor()
+  assert.ok(await done.isDisabled())
+  await page.getByRole('button',{name:'Unmute microphone',exact:true}).click()
+  await page.getByText('Microphone on',{exact:true}).waitFor()
+
   await page.getByRole('button',{name:/^(I[’']m done|Send answer)$/i}).first().click()
   await until(()=>events.some(e=>e.type==='turn_accepted'),'explicit finish did not accept the answer')
   await until(()=>events.some(e=>e.type==='question'&&e.payload.questionIndex===1),'no next question')
@@ -142,8 +180,36 @@ try{
   assert.ok(Object.values(turns[0]).includes(transcript),'saved turn lacks exact synthetic transcript')
   assert.equal(finalized,1);assert.equal(commands.filter(e=>e.type==='finalize_turn').length,1)
   assert.equal(events.filter(e=>e.type==='turn_accepted'&&e.turnId===q.turnId).length,1)
+  await page.close()
+  // Separately verify that blocked microphone permissions leave the same question
+  // answerable by typing, without any WebSocket or hidden retry.
+  const blocked=await ctx.newPage()
+  blocked.setDefaultTimeout(10000)
+  let blockedSockets=0
+  blocked.on('websocket',()=>blockedSockets++)
+  await blocked.addInitScript(()=>{
+    navigator.mediaDevices.getUserMedia=async()=>{throw new DOMException('Permission denied','NotAllowedError')}
+  })
+  await blocked.goto(origin)
+  await blocked.getByRole('button',{name:/^(Speak|Speak my answers)$/}).first().click()
+  await blocked.getByRole('alert').getByText(/Microphone unavailable/).waitFor()
+  await blocked.getByRole('textbox',{name:'Your answer'}).fill('I can answer by typing.')
+  await blocked.getByRole('heading',{name:first}).waitFor()
+  assert.equal(blockedSockets,0)
+  await blocked.close()
+  const screen=await ctx.newPage()
+  screen.setDefaultTimeout(10000)
+  await screen.goto(origin+'/?screen')
+  await screen.getByRole('button',{name:/^(Speak|Speak my answers)$/}).first().click()
+  await screen.getByRole('button',{name:'Repeat question aloud'}).waitFor()
+  assert.ok(await screen.getByRole('button',{name:'Mute microphone'}).isVisible())
+  assert.equal(await screen.getByRole('button',{name:'Give me a moment'}).count(),0)
+  assert.equal(await screen.getByRole('button',{name:'Ask for a hint'}).count(),0)
+  assert.equal(await screen.getByRole('button',{name:'Pause'}).count(),0)
+  await screen.keyboard.press('k')
+  assert.equal(await screen.getByRole('button',{name:'Resume speaking'}).count(),0)
   assert.deepEqual(pageErrors,[])
-  console.log('ORB BROWSER PASS: 390px room, browser mic → '+received+' PCM frames → loopback gateway; '+heldMs+'ms recorded quiet with zero commits; on-demand hint + repeated question preserved the turn and captions; explicit finish → exactly one persisted voice answer and question 2. Scripted STT, silent TTS; no hosted providers.')
+  console.log('ORB BROWSER PASS: 390px room, browser mic → '+received+' PCM frames → loopback gateway; '+heldMs+'ms recorded quiet with zero commits; on-demand hint + repeated question preserved the turn and captions; candidate hold sent zero PCM and needed explicit resume; manual mute survived hold; denied microphone fell back to the same question; screening stayed unpausable; explicit finish → exactly one persisted voice answer and question 2. Scripted STT, silent TTS; no hosted providers.')
 }finally{
   await browser?.close();gateway.close();await new Promise(r=>http.close(r));await rm(runDir,{recursive:true,force:true})
 }

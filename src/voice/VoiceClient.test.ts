@@ -63,6 +63,68 @@ describe('VoiceClient', () => {
     }
   })
 
+  it('cancels initial connect even before the socket opens and ignores its stale ready', async () => {
+    const client = new VoiceClient({ url: 'ws://test/ws/voice' })
+    const ready = vi.fn()
+    client.on('session_ready', ready)
+    const connecting = expect(client.connect('iv1')).rejects.toThrow('client_closed')
+    const ws = FakeWebSocket.instances[0]
+    client.close()
+    await connecting
+    ws.serverSend('session_ready', { sessionId: 'late' })
+    expect(ready).not.toHaveBeenCalled()
+    expect(client.sessionId).toBeNull()
+    expect(ws.readyState).toBe(FakeWebSocket.CLOSED)
+    expect(ws.sentTypes()).not.toContain('hello')
+  })
+
+  it.each([false, true])('replays latest mute=%s after a validated resume and blocks PCM until then', async muted => {
+    vi.useFakeTimers()
+    try {
+      const { client, ws } = await connected()
+      client.mute(!muted)
+      ws.close()
+      await vi.advanceTimersByTimeAsync(5)
+      const resume = FakeWebSocket.instances[1]
+      expect(resume.sentTypes()).toEqual(['hello'])
+      client.mute(muted) // candidate taps Resume or Hold while the new socket is open, but session isn't.
+      const audio = new ArrayBuffer(640)
+      client.sendAudioChunk(audio)
+      resume.serverSend('session_ready', { sessionId: 'mismatch' }, null, 'mismatch')
+      client.sendAudioChunk(audio)
+      expect(resume.sent).toHaveLength(1)
+      resume.serverSend('session_ready', { sessionId: 's1', interviewState: {} })
+      client.sendAudioChunk(audio)
+      expect(resume.sentTypes()).toEqual(['hello', 'mute'])
+      expect(resume.sentEnvelopes('mute')[0]?.payload).toEqual({ muted })
+      expect(resume.sent.slice(2)).toEqual(muted ? [] : [audio])
+      client.close()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('stopping during a reconnect prevents stale speech, ping and any further reconnect', async () => {
+    vi.useFakeTimers()
+    try {
+      const { client, ws, seen } = await connected()
+      ws.close() // network dropped; resume is now scheduled.
+      await vi.advanceTimersByTimeAsync(5)
+      const resume = FakeWebSocket.instances[1]
+      expect(resume.sentEnvelopes('hello')[0]?.payload).toMatchObject({ resumeSessionId: 's1' })
+      const events = seen.length
+      client.close()
+      resume.serverSend('session_ready', { sessionId: 'late' })
+      speakQuestion(resume, 'late:0', 'Old question', 0)
+      await vi.advanceTimersByTimeAsync(10_020)
+      expect(seen).toHaveLength(events)
+      expect(resume.sentTypes()).not.toContain('ping')
+      expect(FakeWebSocket.instances).toHaveLength(2)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('rejects calmly, without reconnecting, when the server says voice is unavailable', async () => {
     vi.useFakeTimers()
     try {

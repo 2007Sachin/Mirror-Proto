@@ -1,5 +1,6 @@
 // The supervisor delegates to a scenario planner, one domain coach and a comparison reviewer.
 // Deterministic by design: no model, network request, hidden grade or guessed personal history.
+import { coachJoinRep, compareJoinReps, JOIN_EXPECTED_RESULT } from './joinRep'
 import type { SavedRehearsal } from '../rehearsal/rehearsalData'
 
 type Lane = 'decision' | 'product' | 'sql'
@@ -42,6 +43,7 @@ const excerpt=(s:string)=>s.length<=150?s:s.slice(0,147)+'…'
 function known(m:MentorMission):Card|undefined {return cards.find(c=>c.id===m.id)}
 export function mentorCoach(mission:MentorMission, answer:string):MentorCue {
  const card=known(mission)
+ if (card?.id==='join') return coachJoinRep(answer)
  const skills=card?.skills??cards[0].skills
  const skill=skills.find(s=>!hit(s,answer))
  const line=clauses(answer)[0]
@@ -53,6 +55,7 @@ const contains=(criterion:string,answer:string)=>criterion==='counterexample' ? 
 export function mentorCompare(mission:MentorMission, first:string, second:string, cue:MentorCue):{detail:string;matched:boolean} {
  if (!known(mission)) return {detail:'Read both takes side by side. There is no rubric for this scenario.',matched:false}
  if (normalize(first)===normalize(second)) return {detail:'The wording stayed the same. Keep the coaching note for another attempt.',matched:false}
+ if (mission.id==='join' && cue.criterion===JOIN_EXPECTED_RESULT) return compareJoinReps(first,second)
  const found=contains(cue.criterion,second)
  if (found&&!contains(cue.criterion,first)) return {detail:'Your second take now includes a cue I was looking for: “'+excerpt(found)+'”. That is a wording change, not a score for correctness.',matched:true}
  return {detail:'Your wording changed. I couldn’t reliably identify the requested detail as new; compare the two takes yourself.',matched:false}
@@ -81,6 +84,20 @@ export function mentorRoomOpening(mission: MentorMission): string {
   return mission.scenario + ' ' + mission.question
 }
 
+/** Spoken opener is shorter than the case card and does not give away the check. */
+export function firstRepOpening(mission: MentorMission): string {
+  return mission.id === 'join'
+    ? 'You had 120 orders. After joining payment attempts, the report shows 147. What would you check first?'
+    : mentorRoomOpening(mission)
+}
+
+/** Recover the exact exercise even when the session prefixed a greeting. */
+export function firstRepMission(question: string): MentorMission | undefined {
+  const spoken = normalize(question)
+  return cards.find(card => [firstRepOpening(card), mentorRoomOpening(card)]
+    .some(opening => spoken.endsWith(normalize(opening))))
+}
+
 /** A completed orb answer is not a two-take comparison. Remember the scenario, without claiming improvement. */
 export function chooseOrbMission(input: Parameters<typeof chooseMission>[0] & {
   recentRooms: { role: string; status: string; turns: readonly { question: string; answer: string }[] }[]
@@ -92,7 +109,7 @@ export function chooseOrbMission(input: Parameters<typeof chooseMission>[0] & {
     const first = room.turns[0]
     if (!first?.answer.trim()) continue
     // The interview service can prepend a greeting, but never match a fragment of the case.
-    const previous = pool.find(card => normalize(first.question).endsWith(normalize(mentorRoomOpening(card))))
+    const previous = pool.find(card => card.id === firstRepMission(first.question)?.id)
     const next = previous && pool.find(card => card.id !== previous.id)
     if (previous && next) return {
       mission: next,

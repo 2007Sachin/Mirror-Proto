@@ -92,28 +92,41 @@ export function useVoiceSession(options: {
   const lastTurnIdRef = useRef<string | null>(null)
   // True while the server is speaking: mic chunks are suppressed (half-duplex).
   const serverSpeakingRef = useRef(false)
-  const stoppedByUserRef = useRef(false)
+  const desiredMutedRef = useRef(false)
+  const generationRef = useRef(0)
+  const cancelStartRef = useRef<(() => void) | null>(null)
 
   const syncState = useCallback((state: VoiceState) => {
     setVoiceState(state)
     setOrbState(voiceStateToOrbState(state))
     if (state === 'listening') serverSpeakingRef.current = false
     if (state === 'speaking') serverSpeakingRef.current = true
-    if (state === 'completed') optionsRef.current.onCompleted?.()
+  }, [])
+
+  const release = useCallback((reason: string) => {
+    // Invalidate before closing: close, stop and dispose can fire callbacks synchronously.
+    ++generationRef.current
+    cancelStartRef.current?.()
+    cancelStartRef.current = null
+    const client = clientRef.current
+    const capture = captureRef.current
+    const playback = playbackRef.current
+    clientRef.current = null
+    captureRef.current = null
+    playbackRef.current = null
+    client?.close(reason)
+    capture?.stop()
+    playback?.dispose()
   }, [])
 
   const teardown = useCallback((nextState: MirroredVoiceState = 'inactive') => {
-    clientRef.current?.close('client_stop')
-    clientRef.current = null
-    captureRef.current?.stop()
-    captureRef.current = null
-    playbackRef.current?.dispose()
-    playbackRef.current = null
+    release('client_stop')
     finalizedTurnsRef.current.clear()
     playbackCompletedRef.current.clear()
     finalizeSentRef.current.clear()
     lastTurnIdRef.current = null
     serverSpeakingRef.current = false
+    desiredMutedRef.current = false
     setVoiceState(nextState)
     setOrbState('idle')
     setPartialTranscript('')
@@ -125,14 +138,14 @@ export function useVoiceSession(options: {
     setOutputLevel(0)
     setIsMuted(false)
     setActive(false)
-  }, [])
+  }, [release])
 
   const start = useCallback(async (interviewId: string, mode: VoiceCoachMode = 'mock'): Promise<boolean> => {
-    stoppedByUserRef.current = false
+    teardown()
+    const generation = generationRef.current
+    const owns = () => generation === generationRef.current
+    const cancelled = new Promise<false>(resolve => { cancelStartRef.current = () => resolve(false) })
     unavailableRef.current = false
-    setError(null)
-    setPartialTranscript('')
-    setFinalTranscript('')
     interviewIdRef.current = interviewId
     coachModeRef.current = mode
 
@@ -142,41 +155,40 @@ export function useVoiceSession(options: {
     const capture = new AudioCapture({
       onChunk: chunk => {
         // Half-duplex: never send mic audio while the server is speaking.
-        if (serverSpeakingRef.current) return
+        if (!owns() || serverSpeakingRef.current || desiredMutedRef.current) return
         clientRef.current?.sendAudioChunk(pcm16ToBytes(chunk))
       },
-      onLevel: level => setInputLevel(level),
-      onError: err => {
-        setError({ code: 'mic_error', message: err.message, recoverable: true })
-        setVoiceState('error')
-      },
+      onLevel: level => { if (owns()) setInputLevel(level) },
     })
     captureRef.current = capture
     try {
-      await capture.start()
-    } catch {
-      setVoiceState('error')
-      setActive(false)
+      if (await Promise.race([capture.start(), cancelled]) === false || !owns()) return false
+    } catch (err) {
+      if (!owns()) return false
+      teardown('error')
+      setError({ code: 'mic_error', message: err instanceof Error ? err.message : 'Microphone unavailable.', recoverable: true })
       return false
     }
-    setIsMuted(false)
 
     // 2. Connect to the voice gateway.
     setVoiceState('connecting')
     const client = new VoiceClient()
     clientRef.current = client
+    if (desiredMutedRef.current) client.mute(true)
+    const on = (type: string, handler: (payload: unknown) => void) =>
+      client.on(type, payload => { if (owns()) handler(payload) })
 
-    client.on(MSG.PARTIAL_TRANSCRIPT, payload => {
+    on(MSG.PARTIAL_TRANSCRIPT, payload => {
       const { text } = payload as { text: string }
       setPartialTranscript(text) // UI only — never submitted.
       setNudgeText('')
     })
 
     const onNudge = (payload: unknown) => setNudgeText((payload as { text?: string }).text ?? '')
-    client.on(MSG.NUDGE, onNudge)
-    client.on(MSG.RAMBLE_HINT, onNudge)
+    on(MSG.NUDGE, onNudge)
+    on(MSG.RAMBLE_HINT, onNudge)
 
-    client.on(MSG.FINAL_TRANSCRIPT, payload => {
+    on(MSG.FINAL_TRANSCRIPT, payload => {
       const { text } = payload as { text: string; confidence?: number }
       const turnId = client.currentTurnId ?? lastTurnIdRef.current
       // Swallow duplicates for the same turn.
@@ -187,7 +199,7 @@ export function useVoiceSession(options: {
       optionsRef.current.onFinalTranscript?.(text)
     })
 
-    client.on(MSG.QUESTION, payload => {
+    on(MSG.QUESTION, payload => {
       const { turnId, text, questionIndex, repeated } = payload as { turnId: string; text: string; questionIndex: number; repeated?: boolean }
       lastTurnIdRef.current = turnId
       playbackCompletedRef.current.delete(turnId)
@@ -201,30 +213,30 @@ export function useVoiceSession(options: {
       optionsRef.current.onQuestion?.(text, questionIndex)
     })
 
-    client.on(MSG.TTS_START, payload => {
+    on(MSG.TTS_START, payload => {
       const { turnId } = payload as { turnId: string }
       lastTurnIdRef.current = turnId
       playbackCompletedRef.current.delete(turnId)
       playbackRef.current?.startTurn(turnId)
     })
 
-    client.on(MSG.TTS_AUDIO, payload => {
+    on(MSG.TTS_AUDIO, payload => {
       const data = payload as ArrayBuffer | Blob
       if (data instanceof Blob) {
-        void data.arrayBuffer().then(buf => playbackRef.current?.enqueue(buf))
+        void data.arrayBuffer().then(buf => { if (owns()) playbackRef.current?.enqueue(buf) }).catch(() => undefined)
         return
       }
       playbackRef.current?.enqueue(data)
     })
 
-    client.on(MSG.TURN_ACCEPTED, payload => {
+    on(MSG.TURN_ACCEPTED, payload => {
       const { turnId } = payload as { turnId: string; questionIndex: number }
       lastTurnIdRef.current = turnId
       playbackCompletedRef.current.delete(turnId)
       finalizedTurnsRef.current.delete(turnId)
     })
 
-    client.on(MSG.TURN_REJECTED, payload => {
+    on(MSG.TURN_REJECTED, payload => {
       const { reason, code } = payload as { turnId: string; reason: string; code: string }
       const turnId = client.currentTurnId ?? lastTurnIdRef.current
       if (turnId) finalizeSentRef.current.delete(turnId)
@@ -238,27 +250,23 @@ export function useVoiceSession(options: {
       setPartialTranscript('')
     })
 
-    client.on(MSG.STATE, payload => {
+    on(MSG.STATE, payload => {
       const { state } = payload as { state: VoiceState }
       syncState(state)
       // A nudge stays through its own speech and the return to listening; any other change clears it.
       if (state !== 'speaking' && state !== 'listening') setNudgeText('')
       if (state === 'completed') {
         // The interview is over: release mic, socket and speaker before notes are written.
-        stoppedByUserRef.current = true
-        try {
-          teardown()
-        } catch {
-          /* already closed */
-        }
+        teardown()
+        optionsRef.current.onCompleted?.()
       }
     })
 
-    client.on(MSG.TTS_END, () => {
+    on(MSG.TTS_END, () => {
       /* playback_complete is sent from AudioPlayback.onComplete */
     })
 
-    client.on(MSG.ERROR, payload => {
+    on(MSG.ERROR, payload => {
       const err = payload as { code: string; message: string; recoverable: boolean }
       setError(err)
       if (err.code === 'turn_too_long') {
@@ -268,9 +276,8 @@ export function useVoiceSession(options: {
       if (!err.recoverable) setVoiceState('error')
     })
 
-    client.on(MSG.CLOSE_SERVER, payload => {
+    on(MSG.CLOSE_SERVER, payload => {
       const { reason, code } = payload as { reason?: string; code?: string }
-      if (stoppedByUserRef.current) return
       // The interview finished: that is a normal end, not an error.
       if (code === 'interview_completed' || reason === 'interview_completed') return
       setError({ code: 'server_close', message: reason ?? 'Voice session closed by server.', recoverable: true })
@@ -280,22 +287,19 @@ export function useVoiceSession(options: {
     const playback = new AudioPlayback({
       onComplete: turnId => {
         // Send playback_complete exactly once per turn.
-        if (playbackCompletedRef.current.has(turnId)) return
+        if (!owns() || playbackCompletedRef.current.has(turnId)) return
         playbackCompletedRef.current.add(turnId)
         client.playbackComplete(turnId)
       },
-      onLevel: level => setOutputLevel(level),
+      onLevel: level => { if (owns()) setOutputLevel(level) },
     })
     playbackRef.current = playback
 
     try {
-      await client.connect(interviewId, mode)
+      if (await Promise.race([client.connect(interviewId, mode), cancelled]) === false || !owns()) return false
     } catch (err) {
-      capture.stop()
-      captureRef.current = null
-      clientRef.current = null
-      playbackRef.current?.dispose()
-      playbackRef.current = null
+      if (!owns()) return false
+      teardown()
       if (err instanceof Error && err.message === 'voice_unavailable') {
         // Voice is not set up on this server: calmly switch to typing, no error shown.
         unavailableRef.current = true
@@ -311,14 +315,12 @@ export function useVoiceSession(options: {
       return false
     }
 
+    cancelStartRef.current = null
     setActive(true)
     return true
   }, [syncState, teardown])
 
-  const stop = useCallback(() => {
-    stoppedByUserRef.current = true
-    teardown()
-  }, [teardown])
+  const stop = useCallback(() => teardown(), [teardown])
 
   const retry = useCallback(() => {
     const interviewId = interviewIdRef.current
@@ -349,6 +351,7 @@ export function useVoiceSession(options: {
   }, [])
 
   const mute = useCallback((muted: boolean) => {
+    desiredMutedRef.current = muted
     setIsMuted(muted)
     captureRef.current?.mute(muted)
     clientRef.current?.mute(muted)
@@ -374,13 +377,8 @@ export function useVoiceSession(options: {
 
   // Clean up on unmount.
   useEffect(() => {
-    return () => {
-      stoppedByUserRef.current = true
-      clientRef.current?.close('unmount')
-      captureRef.current?.stop()
-      playbackRef.current?.dispose()
-    }
-  }, [])
+    return () => release('unmount')
+  }, [release])
 
   return useMemo(() => ({
     voiceState,

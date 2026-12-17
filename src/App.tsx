@@ -1,8 +1,11 @@
 import type { VoiceCoachMode } from './voice/protocol'
+import FirstRepRoom from './features/mentor/FirstRepRoom'
+import { chooseMission, firstRepOpening, firstRepMission, mentorCoach, mentorCompare, type MentorMission } from './features/mentor/mentor'
+import { planTransfer, transferReview } from './features/mentor/transfer'
 import RoomPreflight from './features/room/RoomPreflight'
-import { Suspense, useEffect, useRef, useState, type KeyboardEvent } from 'react'
+import { Suspense, useCallback, useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import PageSkeleton from './ui/PageSkeleton'
-import { api, authApi, ApiError, isNeonStaging, type Profile, type Reflection } from './lib/api'
+import { api, authApi, ApiError, isNeonStaging, type InterviewSession, type Profile, type Reflection } from './lib/api'
 import type { OrbState } from './components/LiveOrb'
 import FirstInterview from './pages/FirstInterview'
 import Overview from './pages/Overview'
@@ -40,8 +43,11 @@ import {
   X,
 } from 'lucide-react'
 
-type View = 'home' | 'firstInterview' | 'workspace' | 'targets' | 'practice' | 'interview' | 'reports' | 'report' | 'stories' | 'prep' | 'screen' | 'profile' | 'settings' | 'privacy' | 'rehearsals'
+type View = 'home' | 'firstInterview' | 'firstPractice' | 'workspace' | 'targets' | 'practice' | 'interview' | 'reports' | 'report' | 'stories' | 'prep' | 'screen' | 'profile' | 'settings' | 'privacy' | 'rehearsals'
 type Answer = { question: string; answer: string }
+type FirstTake = { answer: string; source: 'voice' | 'text' }
+type FirstRep = { role: string; mission: MentorMission; first?: FirstTake; second?: FirstTake; transferCue?: string }
+const planFirstRep = (p: Profile): FirstRep => ({ role: p.role, mission: chooseMission({ role: p.role, focus: p.focus, history: [] }).mission })
 type FlowState = 'not_completed' | 'session_lost' | 'idle' | 'starting' | 'saving' | 'waiting_nim' | 'generating_reflection' | 'provider_unavailable' | 'retryable_failure' | 'validation_failure'
 
 function flowLabel(state: FlowState): string | null {
@@ -74,6 +80,26 @@ function classifyApiError(err: unknown): FlowState {
 const TODAY_V1 = import.meta.env.VITE_TODAY_V1 === '1'
 const QUESTION_COUNT = 4
 const SESSION_STORAGE_KEY = 'mirror.phase1.sessionId'
+const FIRST_REP_KEY = 'mirror.first-rep.sessions'
+type RepBreadcrumb = { first?: string; second?: string; active?: string; transferCue?: string }
+function readRepBreadcrumb(): RepBreadcrumb | null {
+  try {
+    const value = JSON.parse(sessionStorage.getItem(FIRST_REP_KEY) ?? 'null')
+    return value && (typeof value.first === 'string' || typeof value.active === 'string') ? value : null
+  } catch { return null }
+}
+function rememberRepBreadcrumb(value?: RepBreadcrumb) {
+  try {
+    if (value) sessionStorage.setItem(FIRST_REP_KEY, JSON.stringify(value))
+    else sessionStorage.removeItem(FIRST_REP_KEY)
+  } catch { /* both takes are still saved to the account */ }
+}
+function restoredTake(session: InterviewSession): FirstTake | undefined {
+  const turn = session.turns[0]
+  if (session.status === 'completed' && session.questionCap === 1 && turn?.answer.trim()) {
+    return { answer: turn.answer, source: turn.transcriptSource }
+  }
+}
 const ROOM_MODE_KEY = 'mirror.orb.mode'
 function roomModeFor(id: string | null): VoiceCoachMode {
   try { return id && sessionStorage.getItem(ROOM_MODE_KEY) === id ? 'coached' : 'mock' } catch { return 'mock' }
@@ -82,6 +108,7 @@ function rememberRoomMode(id: string, mode: VoiceCoachMode) {
   try { if (mode === 'coached') sessionStorage.setItem(ROOM_MODE_KEY, id); else sessionStorage.removeItem(ROOM_MODE_KEY) } catch { /* browser storage optional */ }
 }
 
+const screeningStart = (value: string | null | undefined) => value ? Date.parse(value) : Date.now()
 const NAV_KEY = 'mirror.nav.collapsed'
 function useNavCollapsed(): [boolean, () => void] {
   const [collapsed, set] = useState(() => { try { return localStorage.getItem(NAV_KEY) === '1' } catch { return false } })
@@ -95,10 +122,11 @@ function Brand({ onClick }: { onClick: () => void }) {
 // Pages that can be opened straight from the address bar. Interview, report and screen need a live session id, so they open the dashboard.
 const URL_VIEWS: Record<string, View> = {
   '': 'home', workspace: 'workspace', targets: 'targets', practice: 'practice', reports: 'reports',
-  stories: 'stories', prep: 'prep', rehearsals: 'rehearsals', profile: 'profile', settings: 'settings', privacy: 'privacy', firstInterview: 'firstInterview',
+  stories: 'stories', prep: 'prep', rehearsals: 'rehearsals', profile: 'profile', settings: 'settings', privacy: 'privacy', firstInterview: 'firstInterview', firstPractice: 'firstPractice',
 }
 function viewFromPath(pathname: string): View {
   const key = pathname.replace(/^\/+|\/+$/g, '')
+  if (key === 'interview' && readRepBreadcrumb()?.active) return 'firstPractice'
   if (key in URL_VIEWS) return URL_VIEWS[key]
   if (matchSite(pathname) || retiredSiteDestination(pathname)) return 'home'
   return key ? 'workspace' : 'home'
@@ -106,17 +134,24 @@ function viewFromPath(pathname: string): View {
 
 export default function App() {
   const [view, setView] = useState<View>(() => viewFromPath(window.location.pathname))
+  const voiceIntent = useRef(0)
+  const launchIntent = useRef(0)
   // Auth: who is signed in. The landing is public; every other view needs a session (or the local demo).
   const session = useSession()
   const authed = session.status === 'signedIn' || session.status === 'demo'
   const signOut = async () => {
     try { await authApi.signOut() } catch { if (isNeonStaging()) { notify('Could not sign out. Please try again.'); return } /* the cookie may already be gone */ }
     session.clear()
+    profileRequest.current += 1; profileFresh.current = false
+    stopVoice(); playingRep.current = null
+    setRep(null); setRepError(''); setRepRecovery(false)
+    setProfile(null); setProfileStatus('loading'); setRole(''); setVoiceMode(false)
+    setSessionId(null); setAnswer(''); setAnswers([]); setReflection(null)
     // Only each person's own SQL progress (mirror.data.v1.<id>.sql.*) stays for their next sign-in; every other mirror.* key goes.
     clearBrowserKeys(localStorage, KEEP_ON_SIGN_OUT); clearBrowserKeys(sessionStorage)
     // signed-in user: return to dashboard; unsigned: landing page
     if (session.status === 'signedIn' || session.status === 'demo') {
-      window.history.pushState({}, '', '/workspace')
+      go('workspace', true)
     } else {
       window.location.assign('/')
     }
@@ -131,6 +166,7 @@ const viewToUrl = (view: View): string => {
   const mapping: Record<View, string> = {
     'home': '',
     'firstInterview': 'firstInterview',
+    'firstPractice': 'firstPractice',
     'workspace': 'workspace',
     'targets': 'targets',
     'practice': 'practice',
@@ -152,6 +188,7 @@ const viewToUrl = (view: View): string => {
 // Listen for popstate to update view on back/forward
 useEffect(() => {
   const handler = (e: PopStateEvent) => {
+    launchIntent.current += 1
     setView(e.state && e.state.mirrorView !== undefined ? e.state.mirrorView as View : viewFromPath(window.location.pathname))
     setTargetId(e.state?.targetId ?? null)
   }
@@ -209,6 +246,10 @@ useEffect(() => {
   const [flowState, setFlowState] = useState<FlowState>('idle')
   const [currentQuestion, setCurrentQuestion] = useState('Tell me about a project or moment at work that you’re genuinely proud of.')
   const [busy, setBusy] = useState(false)
+  const [rep, setRep] = useState<FirstRep | null>(null)
+  const [repError, setRepError] = useState('')
+  const [repRecovery, setRepRecovery] = useState(false)
+  const playingRep = useRef<{ id: string; plan: FirstRep } | null>(null)
   const currentQuestionRef = useRef(currentQuestion)
   useEffect(() => { currentQuestionRef.current = currentQuestion }, [currentQuestion])
   const sessionIdRef = useRef(sessionId)
@@ -226,6 +267,7 @@ useEffect(() => {
       const id = sessionIdRef.current ?? sessionStorage.getItem(SESSION_STORAGE_KEY)
       setVoiceMode(false) // the voice hook has already stopped itself on completion
       if (!id) return
+      if (playingRep.current?.id === id) { void recoverRepAnswer(id); return }
       setFlowState('generating_reflection')
       void (async () => {
         try {
@@ -268,6 +310,44 @@ useEffect(() => {
     window.history[replace ? 'replaceState' : 'pushState']({ mirrorView: isReportToScreen ? 'screen' : next, targetId: jobId, canGoBack: !replace || window.history.state?.canGoBack }, '', newUrl)
     localStorage.setItem('mirror:view-sync', JSON.stringify(view))
   }
+  const finishRepTake = (id: string, take: FirstTake): boolean => {
+    const active = playingRep.current
+    if (!active || active.id !== id) return false
+    playingRep.current = null
+    setRep(active.plan.first ? { ...active.plan, second: take } : { ...active.plan, first: take })
+    const saved = readRepBreadcrumb()
+    rememberRepBreadcrumb(active.plan.first && saved?.first
+      ? { first: saved.first, second: id, transferCue: active.plan.transferCue }
+      : { first: id, transferCue: active.plan.transferCue })
+    setRepError(''); setRepRecovery(false); setFlowState('idle'); setOrbState('idle')
+    setAnswer('')
+    if (sessionStorage.getItem(SESSION_STORAGE_KEY) === id) sessionStorage.removeItem(SESSION_STORAGE_KEY)
+    go('firstPractice', true)
+    return true
+  }
+  const recoverRepAnswer = async (id: string) => {
+    setBusy(true); setFlowState('generating_reflection'); setRepRecovery(false)
+    try {
+      const completed = await api.getInterview(id)
+      const turn = completed.turns[0]
+      if (completed.status !== 'completed' || !turn?.answer.trim()) throw new Error('missing_answer')
+      finishRepTake(id, { answer: turn.answer, source: turn.transcriptSource })
+    } catch {
+      if (playingRep.current?.id === id) {
+        setFlowState('idle'); setOrbState('idle'); setRepRecovery(true)
+      }
+    } finally { setBusy(false) }
+  }
+  const enterFirstRep = (p: Profile) => {
+    rememberRepBreadcrumb()
+    setRep(planFirstRep(p)); setRepError(''); setRepRecovery(false)
+    go('firstPractice', true)
+  }
+  const leaveFirstRep = () => {
+    rememberRepBreadcrumb()
+    setRep(null); setRepError(''); setRepRecovery(false); playingRep.current = null
+    go('workspace', true)
+  }
   const openJob = (id: string | null) => {
     setTargetId(id)
     window.history.pushState({ mirrorView: view, targetId: id, canGoBack: true }, '', window.location.href)
@@ -284,16 +364,31 @@ useEffect(() => {
     if (!roleName) return go('firstInterview')
     openPreflight({ kind: 'practice', role: roleName, question: openingQuestion, targetId: fromTargetId, direct })
   }
-  const launchInterview = async (roleName: string, openingQuestion?: string, voiceOn = false, fromTargetId?: string, direct = false, mode: VoiceCoachMode = 'mock') => {
+  const launchInterview = async (roleName: string, openingQuestion?: string, voiceOn = false, fromTargetId?: string, direct = false, mode: VoiceCoachMode = 'mock', firstRep?: FirstRep) => {
     if (busy) return
     if (!roleName) return go('firstInterview')
+    const attempt = ++launchIntent.current
     setBusy(true)
-    setFlowState('starting')
+    setFlowState('starting'); setRepError(''); setRepRecovery(false)
     setQuestionIndex(0); setAnswers([]); setAnswer(''); setOrbState('thinking'); setQuestionCap(null)
     try {
-      const session = await api.createInterview(roleName, undefined, openingQuestion, fromTargetId, !direct)
+      const session = await api.createInterview(roleName, undefined, openingQuestion, fromTargetId, !direct, firstRep ? true : undefined)
+      if (attempt !== launchIntent.current) {
+        void api.abandon(session.id).catch(() => undefined)
+        return
+      }
+      if (firstRep && session.questionCap !== 1) {
+        void api.abandon(session.id).catch(() => undefined)
+        throw new Error('first_rep_unsupported')
+      }
+      playingRep.current = firstRep ? { id: session.id, plan: firstRep } : null
+      if (firstRep) {
+        setRep(firstRep)
+        rememberRepBreadcrumb({ first: firstRep.first ? readRepBreadcrumb()?.first : undefined, active: session.id, transferCue: firstRep.transferCue })
+      }
+      else rememberRepBreadcrumb()
       setReflection(null); setScreen(null)
-      setSessionId(session.id)
+      sessionIdRef.current = session.id; setSessionId(session.id)
       setRoomMode(mode); rememberRoomMode(session.id, mode)
       setQuestionCap(session.questionCap ?? null)
       sessionStorage.setItem(SESSION_STORAGE_KEY, session.id)
@@ -301,22 +396,28 @@ useEffect(() => {
       setQuestionIndex(session.nextQuestionIndex ?? 0)
       setFlowState('idle')
       setOrbState('speaking')
-      go('interview')
-      if (voiceOn) {
-        void voice.start(session.id, mode).then(ok => {
-          if (!ok) { setVoiceMode(false); notify(voice.failureNotice()) }
-        })
-      }
+      setVoiceMode(voiceOn)
+      go('interview', Boolean(firstRep))
+      if (voiceOn) void startRoomVoice(session.id, mode, ++voiceIntent.current)
     } catch (err) {
+      if (attempt !== launchIntent.current) return
       setFlowState(classifyApiError(err))
-      notify('Could not start the interview. The practice server did not accept the request.')
-      preflightOpener.current?.focus()
+      if (firstRep) setRepError('Could not open this question. Try again.')
+      else {
+        notify('Could not start the interview. The practice server did not accept the request.')
+        preflightOpener.current?.focus()
+      }
     } finally {
       setBusy(false)
     }
   }
   /** Re-enter an interview that is still open. The interview screen re-reads its progress from the server. */
   const resumeInterview = (id: string, roleName: string) => {
+    if (readRepBreadcrumb()?.active === id) {
+      setRep(null); setRepError(''); setRepRecovery(false)
+      go('firstPractice')
+      return
+    }
     sessionStorage.setItem(SESSION_STORAGE_KEY, id)
     setRoomMode(roomModeFor(id))
     setSessionId(id); setRole(roleName); setReflection(null); setAnswer(''); setFlowState('idle'); setOrbState('idle')
@@ -324,6 +425,7 @@ useEffect(() => {
   }
   const submitAnswer = async () => {
     if (busy) return
+    if (repRecovery && sessionId) { void recoverRepAnswer(sessionId); return }
     if (!sessionId) { setFlowState('retryable_failure'); notify('Start an interview before sending an answer.'); return }
     if (!answer.trim()) { notify('Enter an answer to continue.'); return }
     const trimmed = answer.trim()
@@ -336,6 +438,7 @@ useEffect(() => {
       setAnswers(prev => [...prev, { question: currentQuestion, answer: trimmed }])
       setAnswer('')
       if (result.status === 'completed' || result.nextQuestionIndex === null) {
+        if (finishRepTake(sessionId, { answer: result.turn.answer, source: 'text' })) return
         setFlowState('generating_reflection')
         try {
           await api.complete(sessionId)
@@ -362,6 +465,11 @@ useEffect(() => {
     } catch (err) {
       const state = classifyApiError(err)
       setFlowState(state)
+      if (playingRep.current?.id === sessionId && state !== 'session_lost') {
+        const stored = await api.getInterview(sessionId).catch(() => null)
+        const turn = stored?.turns[0]
+        if (stored?.status === 'completed' && turn && finishRepTake(sessionId, { answer: turn.answer, source: turn.transcriptSource })) return
+      }
       if (state === 'session_lost') {
         sessionStorage.removeItem(SESSION_STORAGE_KEY)
       } else if (err instanceof ApiError && err.body && typeof err.body === 'object' && 'saved' in err.body && (err.body as { saved?: boolean }).saved) {
@@ -396,7 +504,8 @@ useEffect(() => {
   }
 
   /** Never let a voice teardown problem block leaving the screen. */
-  const stopVoice = () => { try { voice.stop() } catch { /* already closed */ } }
+  const stopVoiceCapture = voice.stop
+  const stopVoice = useCallback(() => { voiceIntent.current += 1; try { stopVoiceCapture() } catch { /* already closed */ } }, [stopVoiceCapture])
   /** Leave and come back: the session stays open on the server and in this tab. */
   const continueLater = () => {
     stopVoice()
@@ -408,13 +517,15 @@ useEffect(() => {
   const previousView = useRef(view)
   useEffect(() => {
     if (previousView.current === 'interview' && view !== 'interview') {
+      playingRep.current = null; setRepRecovery(false)
       stopVoice(); setVoiceMode(false); setOrbState('idle')
     }
     previousView.current = view
-  }, [view])
+  }, [view, stopVoice])
   /** Leave now; the server is told in the background so a slow network never holds the screen. */
   const endSession = () => {
     const id = sessionId
+    if (id && readRepBreadcrumb()?.active === id) rememberRepBreadcrumb()
     stopVoice()
     setVoiceMode(false); setOrbState('idle')
     go('workspace')
@@ -433,17 +544,17 @@ useEffect(() => {
     try {
       const session = await createScreen(role || 'Screening call', targetId)
       setReflection(null); setScreen(null)
-      setSessionId(session.id)
+      sessionIdRef.current = session.id; setSessionId(session.id)
       setRoomMode('mock'); rememberRoomMode(session.id, 'mock')
       setQuestionCap(session.questionCap ?? null)
-      setScreen({ startedAt: session.startedAt ? Date.parse(session.startedAt) : Date.now(), capSeconds: session.timeCapSeconds ?? 480 })
+      setScreen({ startedAt: screeningStart(session.startedAt), capSeconds: session.timeCapSeconds ?? 480 })
       sessionStorage.setItem(SESSION_STORAGE_KEY, session.id)
       setCurrentQuestion(session.currentQuestion ?? session.questions[0])
       setQuestionIndex(session.nextQuestionIndex ?? 0)
       setFlowState('idle')
       setOrbState('speaking')
       go('interview')
-      if (voiceOn) void voice.start(session.id).then(ok => { if (!ok) { setVoiceMode(false); notify(voice.failureNotice()) } })
+      if (voiceOn) void startRoomVoice(session.id, 'mock', ++voiceIntent.current)
     } catch (err) {
       setFlowState(classifyApiError(err))
       notify(err instanceof ApiError && err.code === 'target_has_no_skills' ? 'This target has no skills yet, so a screening call cannot be built.' : 'Could not start the call. Try again in a moment.')
@@ -458,7 +569,14 @@ useEffect(() => {
     sessionStorage.removeItem(SESSION_STORAGE_KEY)
     setVoiceMode(false); setOrbState('idle')
     setSessionId(null); setScreen(null); setAnswer(''); setFlowState('idle')
-    go('workspace')
+    if (playingRep.current) {
+      const plan = playingRep.current.plan
+      playingRep.current = null
+      const breadcrumb = readRepBreadcrumb()
+      rememberRepBreadcrumb(breadcrumb?.first ? { first: breadcrumb.first, transferCue: breadcrumb.transferCue } : undefined)
+      setRep(plan); setRepRecovery(false); setRepError('')
+      go('firstPractice', true)
+    } else go('workspace')
   }
   const finishing = useRef(false)
   /** The time cap or "End the call": stop voice, end early, put the notes together, then show the debrief. */
@@ -487,22 +605,32 @@ useEffect(() => {
   }
   const screenLeft = useScreenClock(view === 'interview' && screen ? screen.startedAt : null, screen?.capSeconds ?? null, () => void finishScreen())
   const switchToType = () => {
+    voiceIntent.current += 1
     const draft = [voice.finalTranscript, voice.partialTranscript].filter(Boolean).join(' ').trim()
     if (draft) setAnswer(current => current.trim() ? current : draft)
     voice.continueByTyping(); setVoiceMode(false); setOrbState('idle')
   }
+  const startRoomVoice = async (id: string, mode: VoiceCoachMode, attempt: number) => {
+    if (attempt !== voiceIntent.current) return
+    setVoiceMode(true)
+    const ok = await voice.start(id, mode)
+    if (!ok && attempt === voiceIntent.current && sessionIdRef.current === id) {
+      setVoiceMode(false); notify(voice.failureNotice())
+    }
+  }
   const switchToSpeak = async () => {
     if (!sessionId) return notify('Start the interview, then speak.')
+    const attempt = ++voiceIntent.current
     try {
       const health = await api.health()
+      if (attempt !== voiceIntent.current) return
       if (health.voice?.provider !== 'sarvam') return notify('Voice is unavailable right now. You can keep typing.')
-    } catch { return notify('Could not check voice availability. You can keep typing.') }
-    setVoiceMode(true)
-    const ok = await voice.start(sessionId, screen ? 'mock' : roomMode)
-    if (!ok) { setVoiceMode(false); notify(voice.failureNotice()) }
+    } catch { if (attempt === voiceIntent.current) notify('Could not check voice availability. You can keep typing.'); return }
+    await startRoomVoice(sessionId, screen ? 'mock' : roomMode, attempt)
   }
   /** Let an unfinished interview go: close it on the server and forget it here. */
   const letGo = async (id: string) => {
+    if (readRepBreadcrumb()?.active === id) rememberRepBreadcrumb()
     try { await api.abandon(id) } catch { /* it may already be closed */ }
     if (sessionStorage.getItem(SESSION_STORAGE_KEY) === id) { sessionStorage.removeItem(SESSION_STORAGE_KEY); setSessionId(null) }
   }
@@ -518,22 +646,24 @@ useEffect(() => {
 
   /** After Settings > Delete all my data: the server and browser are already clear; empty the screen state and land on Today. */
   const afterDataDeleted = () => {
+    rememberRepBreadcrumb(); playingRep.current = null; setRep(null)
     stopVoice()
     setVoiceMode(false)
     setAnswers([]); setAnswer(''); setRole(''); setProfile(null); setSessionId(null); setReflection(null); go('workspace'); notify('Your data is deleted. Your sign-in account is still here.')
   }
 
+  const profileRequest = useRef(0)
   const profileFresh = useRef(false) // set when The First Interview finishes here, so a slow fetch can't overwrite it
   const loadProfile = () => {
+    const identity = ++profileRequest.current
     api.getProfile()
       .then(p => {
-        if (profileFresh.current) return
+        if (profileFresh.current || identity !== profileRequest.current) return
         setProfile(p); setRole(p.role); setVoiceMode(p.mode === 'voice')
         setProfileStatus('ready')
-        setView(v => (v === 'firstInterview' ? 'workspace' : v)) // clicked Start before this arrived
       })
       .catch(err => {
-        if (profileFresh.current) return
+        if (profileFresh.current || identity !== profileRequest.current) return
         // Only a 404 means there is no profile yet; any other failure is an error with a retry, never onboarding.
         setProfileStatus(err instanceof ApiError && err.status === 404 ? 'none' : 'error')
       })
@@ -542,6 +672,12 @@ useEffect(() => {
     if (!authed) return
     loadProfile()
   }, [authed])
+
+  useEffect(() => {
+    if (authed && view === 'workspace' && profileStatus === 'none') go('firstInterview', true)
+    // The first visit starts in setup, not on the dashboard.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [authed, view, profileStatus])
 
   useEffect(() => {
     document.title = 'MIRROR — Practise for the job you want'
@@ -595,8 +731,14 @@ useEffect(() => {
 
   useEffect(() => {
     if (view !== 'interview' || !sessionId) return
+    let current = true
     api.getInterview(sessionId)
       .then(session => {
+        if (!current) return
+        if (session.questionCap === 1 && !playingRep.current) {
+          const mission = firstRepMission(session.questions[0] ?? '')
+          if (mission) playingRep.current = { id: session.id, plan: { role: session.role, mission } }
+        }
         setQuestionCap(session.questionCap ?? null)
         setScreen(session.kind === 'screen' && session.startedAt ? { startedAt: Date.parse(session.startedAt), capSeconds: session.timeCapSeconds ?? 480 } : null)
         setAnswers(session.turns.map(t => ({ question: t.question, answer: t.answer })))
@@ -604,8 +746,57 @@ useEffect(() => {
         if (session.currentQuestion) setCurrentQuestion(session.currentQuestion)
         if (session.pendingFollowUp) { setFlowState('waiting_nim'); setOrbState('thinking') }
       })
-      .catch(err => setFlowState(classifyApiError(err)))
+      .catch(err => { if (current) setFlowState(classifyApiError(err)) })
+    return () => { current = false }
   }, [view, sessionId])
+
+  // Reloading after feedback recovers account-scoped answers, not cached transcripts.
+  const [repRestoreRetry, setRepRestoreRetry] = useState(0)
+  useEffect(() => {
+    if (!authed || view !== 'firstPractice' || rep || !profile) return
+    const breadcrumb = readRepBreadcrumb()
+    if (!breadcrumb) return
+    let current = true
+    const load = (id?: string) => id ? api.getInterview(id).catch(err => {
+      if (err instanceof ApiError && err.status === 404) return undefined
+      throw err
+    }) : undefined
+    void Promise.all([load(breadcrumb.first), load(breadcrumb.second), load(breadcrumb.active)]).then(([first, second, active]) => {
+      if (!current) return
+      const main = active ?? first
+      const mission = firstRepMission(main?.questions[0] ?? '')
+      if (!main || !mission || main.questionCap !== 1 || main.role !== profile.role) {
+        rememberRepBreadcrumb(); setRep(planFirstRep(profile)); return
+      }
+      const take = first?.questions[0] === main.questions[0] && first.role === main.role ? restoredTake(first) : undefined
+      const plan: FirstRep = { role: main.role, mission, first: take, transferCue: breadcrumb.transferCue }
+      if (active?.status === 'in_progress') {
+        playingRep.current = { id: active.id, plan }
+        sessionIdRef.current = active.id; setSessionId(active.id); setQuestionCap(1)
+        setRoomMode('coached'); rememberRoomMode(active.id, 'coached')
+        setAnswers([]); setAnswer(''); setQuestionIndex(0)
+        setCurrentQuestion(active.questions[0]); setVoiceMode(false)
+        setRep(plan); setFlowState('idle'); setOrbState('idle'); setRepRecovery(false)
+        go('interview', true)
+        return
+      }
+      if (active?.status === 'completed') {
+        const recovered = restoredTake(active)
+        if (recovered) {
+          playingRep.current = { id: active.id, plan }
+          finishRepTake(active.id, recovered)
+          return
+        }
+      }
+      if (!take) { rememberRepBreadcrumb(); setRep(planFirstRep(profile)); return }
+      setRep({ ...plan, second: second && second.role === first?.role && second.questions[0] === first?.questions[0] ? restoredTake(second) : undefined })
+    }).catch(() => {
+      if (!current) return
+      setRepError('Could not reload your last take.')
+    })
+    return () => { current = false }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- reload a saved rep only when its destination or identity is ready
+  }, [authed, view, rep, profile, repRestoreRetry])
 
   if (resetPassword) {
     return <AuthGate session={session} mode="reset" onAuthenticated={session.refresh}>
@@ -651,15 +842,54 @@ useEffect(() => {
     return <AuthGate session={session} onAuthenticated={session.refresh} onBack={() => go('home')}><></></AuthGate>
   }
 
+  if (view === 'firstPractice') {
+    if (!rep && profileStatus === 'ready' && readRepBreadcrumb() && !repError) return <PageSkeleton label="Loading your previous take" fullPage />
+    if (!rep && readRepBreadcrumb() && repError) return <main className="workspace-error" role="alert"><p>{repError}</p><button type="button" className="m-btn" onClick={() => { setRepError(''); setRepRestoreRetry(n => n + 1) }}>Try again</button><button type="button" className="m-btn m-btn--quiet" onClick={leaveFirstRep}>Go to Today</button></main>
+    const plan = rep ?? (profile ? planFirstRep(profile) : null)
+    if (!plan) {
+      if (profileStatus === 'loading') return <PageSkeleton label="Loading your practice" fullPage />
+      if (profileStatus === 'none') return <FirstInterview onBack={() => go('home')} onDone={p => {
+        profileFresh.current = true; setProfile(p); setProfileStatus('ready'); setRole(p.role); enterFirstRep(p)
+      }} />
+      return <main className="workspace-error" role="alert"><p>Could not load your practice.</p><button type="button" className="m-btn" onClick={() => { setProfileStatus('loading'); loadProfile() }}>Try again</button></main>
+    }
+    const first = plan.first
+    const transfer = first && plan.transferCue ? transferReview(plan.mission, first.answer) : null
+    const cue = first ? transfer ? { ...transfer, criterion: 'transfer' } : mentorCoach(plan.mission, first.answer) : null
+    const nextCase = plan.second && !plan.transferCue ? planTransfer({ role: plan.role, focus: profile?.focus ?? '', mission: plan.mission, answer: plan.second.answer }) : null
+    return <FirstRepRoom role={plan.role} question={firstRepOpening(plan.mission)}
+      review={first && cue ? { first: first.answer, source: first.source, second: plan.second?.answer, secondSource: plan.second?.source, cue, comparison: plan.second ? mentorCompare(plan.mission, first.answer, plan.second.answer, cue) : null } : undefined}
+      busy={busy} error={repError}
+      onBack={plan.transferCue ? undefined : () => { setRep(plan); go('firstInterview') }}
+      transferCue={plan.transferCue} showJoinLab={plan.mission.id === 'join'}
+      onTransfer={nextCase ? () => {
+        rememberRepBreadcrumb()
+        setRep({ role: plan.role, mission: nextCase.mission, transferCue: nextCase.cue })
+        setRepError('')
+        window.scrollTo({ top: 0, behavior: 'instant' })
+      } : undefined}
+      onCorrect={first ? (answer, take) => {
+        if (take === 'first') setRep({ ...plan, first: { ...first, answer } })
+        else if (plan.second) setRep({ ...plan, second: { ...plan.second, answer } })
+      } : undefined}
+      onExit={leaveFirstRep}
+      onStart={speak => void launchInterview(plan.role, firstRepOpening(plan.mission), speak, undefined, true, 'coached', plan)}
+    />
+  }
+
   if (view === 'firstInterview') {
+    if (profileStatus === 'loading') return <PageSkeleton label="Loading your practice setup" fullPage />
+    if (profileStatus === 'error') return <main className="workspace-error" role="alert"><p>Could not load your practice setup.</p><button type="button" className="m-btn" onClick={() => { setProfileStatus('loading'); loadProfile() }}>Try again</button></main>
     return <FirstInterview
       initialProfile={profile}
-      onBack={() => go(profile ? 'workspace' : 'home')}
+      isFirstRep={!profile || rep !== null}
+      onBack={() => go(rep ? 'firstPractice' : profile ? 'workspace' : 'home')}
       onDone={(p, saved) => {
         profileFresh.current = true
         setProfile(p); setProfileStatus('ready'); setRole(p.role); setVoiceMode(p.mode === 'voice')
         if (!saved) notify('Your practice setup is ready, but it could not be saved to the practice server.')
-        go('workspace')
+        if (!profile || rep) enterFirstRep(p)
+        else go('workspace')
       }}
     />
   }
@@ -667,6 +897,8 @@ useEffect(() => {
   if (view === 'interview') {
     return <>
       <Interview
+        key={sessionId ?? 'empty'}
+        firstRep={questionCap === 1 ? { second: Boolean(rep?.first), recovery: repRecovery } : undefined}
         question={currentQuestion}
         questionIndex={questionIndex}
         totalDots={total}
@@ -676,7 +908,7 @@ useEffect(() => {
         orb={interviewOrb}
         voice={voice}
         flowText={flowLabel(flowState)}
-        canRetry={flowState === 'provider_unavailable' || flowState === 'retryable_failure' || flowState === 'waiting_nim'}
+        canRetry={questionCap !== 1 && (flowState === 'provider_unavailable' || flowState === 'retryable_failure' || flowState === 'waiting_nim')}
         startsTyping={!voiceMode}
         coachMode={roomMode}
         calmMotion={calmMotion}
@@ -686,7 +918,7 @@ useEffect(() => {
         answer={answer}
         setAnswer={setAnswer}
         sessionId={sessionId}
-        replay
+        replay={questionCap !== 1}
         onSubmit={() => void submitAnswer()}
         onRetry={() => void retryFollowUp()}
         onContinueLater={continueLater}
@@ -698,6 +930,8 @@ useEffect(() => {
       {toast && <div className="toast" role="status">{toast}</div>}
     </>
   }
+
+  if (view === 'workspace' && (profileStatus === 'loading' || profileStatus === 'none')) return <PageSkeleton label="Loading your practice" fullPage />
 
   const navItems: { id: View; label: string; icon: typeof HomeIcon }[] = [
     { id: 'workspace', label: 'Today', icon: HomeIcon },
@@ -712,9 +946,8 @@ useEffect(() => {
       : <><span>D</span><div className="nav-label"><b>Demo account</b><small>Not saved to an account</small></div></>}</button></div></aside>
     {mobileNav && <button className="nav-scrim" tabIndex={-1} aria-label="Close navigation" onClick={closeMobileNav} />}
     <main ref={workspaceMain} tabIndex={-1} className="workspace-main"><header className="workspace-header"><button ref={mobileMenu} className="mobile-menu" aria-label="Open navigation" aria-expanded={mobileNav} aria-controls="app-sidebar" onClick={() => setMobileNav(true)}><Menu size={21} /></button><button type="button" className="m-btn m-btn--quiet" onClick={goBack}>Back</button><div className="header-actions">{session.status === 'demo' && <span className="demo-badge"><Circle size={7} fill="currentColor" /> DEMO</span>}<AccountMenu email={session.status === 'signedIn' ? session.user.email : null} onSignOut={() => void signOut()} /></div></header>
-      {view === 'workspace' && profileStatus === 'loading' && <PageSkeleton label="Loading your workspace" />}
       {view === 'workspace' && profileStatus === 'error' && <div className="workspace-error" role="alert"><p>We could not load your profile.</p><button className="m-btn" onClick={() => { setProfileStatus('loading'); loadProfile() }}>Try again</button></div>}
-      {view === 'workspace' && (profileStatus === 'ready' || profileStatus === 'none') && (TODAY_V1
+      {view === 'workspace' && profileStatus === 'ready' && (TODAY_V1
         ? <Overview profile={profile} busy={busy} onStart={question => { startInterview(role, question) }} onContinue={resumeInterview} onLetGo={letGo} onScreen={id => void startScreening(id)} onOpenStories={openStories} onReplay={id => { setSessionId(id); go('report') }} onOpenItem={id => { setPracticeItem(id); go('practice') }} />
         : <Today
           onSaveMentor={draft => rehearsalApi.save(draft)}

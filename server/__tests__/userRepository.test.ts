@@ -220,6 +220,16 @@ describe('screen metadata (migration 0009)', () => {
     expect((await b.repo.getInterview(U, row.id))?.questionCap).toBe(4)
   })
 
+  it('requires persistent cap storage for one-question practice', async () => {
+    const firstRep = { role: 'Analyst', openingQuestion: QS[0], questionCap: 1 }
+    const legacy = repoWith()
+    await expect(legacy.repo.createInterview(U, firstRep)).rejects.toThrow('storage_not_ready')
+    expect(legacy.calls).toHaveLength(0)
+    const ready = repoWith(undefined, undefined, { screenDbReady: true })
+    expect(await ready.repo.createInterview(U, firstRep)).toMatchObject({ kind: 'practice', questionCap: 1 })
+    expect(rowsOf(ready.calls[0])[0]).toMatchObject({ question_cap: 1, asked_questions: [QS[0]] })
+  })
+
   it('ready: writes and reads the new columns', async () => {
     const { repo, calls } = repoWith(undefined, undefined, { screenDbReady: true })
     const row = await repo.createInterview(U, screen)

@@ -28,6 +28,8 @@ const calls = { profile: 0 }
 
 beforeEach(() => {
   window.history.replaceState(null, '', '/')
+  sessionStorage.clear()
+  vi.spyOn(window, 'scrollTo').mockImplementation(() => {})
   calls.profile = 0
   profileReply = async () => json(profile)
   window.matchMedia = (q: string) => ({ matches: false, media: q, addEventListener: () => {}, removeEventListener: () => {}, addListener: () => {}, removeListener: () => {}, dispatchEvent: () => false, onchange: null }) as MediaQueryList
@@ -38,7 +40,7 @@ beforeEach(() => {
   }))
   vi.stubGlobal('IntersectionObserver', class { observe() {} unobserve() {} disconnect() {} takeRecords() { return [] } })
 })
-afterEach(() => { cleanup(); vi.unstubAllGlobals() })
+afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals() })
 
 const active = (c: HTMLElement) => c.querySelector('.sidebar nav button.active')?.textContent
 
@@ -138,7 +140,7 @@ describe('profile states', () => {
     window.history.replaceState(null, '', '/workspace')
     const { container } = render(<App />)
     await waitFor(() => expect(container.querySelector('.workspace-skeleton')).not.toBeNull())
-    expect(screen.getByRole('status', { name: 'Loading your workspace' })).toBeTruthy()
+    expect(screen.getByRole('status', { name: 'Loading your practice' })).toBeTruthy()
     expect(window.location.pathname).toBe('/workspace')
     expect(screen.queryByRole('alert')).toBeNull()
     await act(async () => { release() })
@@ -146,25 +148,28 @@ describe('profile states', () => {
     expect(window.location.pathname).toBe('/workspace')
   })
 
-  it('keeps Today available when the profile is 404', async () => {
+  it('opens first practice setup when the profile is 404', async () => {
     session.current = signedIn
     profileReply = async () => json({ error: 'not_found' }, 404)
     window.history.replaceState(null, '', '/workspace')
     render(<App />)
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Today' })).toBeTruthy())
-    expect(window.location.pathname).toBe('/workspace')
+    expect(await screen.findByRole('button', { name: 'finish saved' })).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Today' })).toBeNull()
+    expect(window.location.pathname).toBe('/firstInterview')
   })
 
-  it.each(['finish saved', 'finish unsaved'])('after onboarding (%s) the Briefing shows with no stuck skeleton', async label => {
+  it.each(['finish saved', 'finish unsaved'])('after onboarding (%s) the question preview opens without the Briefing', async label => {
     session.current = signedIn
     profileReply = async () => json({ error: 'not_found' }, 404)
     window.history.replaceState(null, '', '/firstInterview')
     const { container } = render(<App />)
     fireEvent.click(await screen.findByRole('button', { name: label }))
-    await waitFor(() => expect(window.location.pathname).toBe('/workspace'))
+    expect(await screen.findByRole('heading', { name: 'Your first practice question' })).toBeTruthy()
+    expect(window.location.pathname).toBe('/firstPractice')
+    expect(active(container)).toBeUndefined()
+    fireEvent.click(screen.getByRole('button', { name: 'Go to Today instead' }))
     await waitFor(() => expect(active(container)).toBe('Today'))
-    expect(screen.queryByRole('status', { name: 'Loading your workspace' })).toBeNull()
-    await waitFor(() => expect(container.querySelector('.workspace-main h1')).not.toBeNull())
+    expect(window.location.pathname).toBe('/workspace')
   })
 
   it.each([500, 503, 403])('a %i shows retry, never onboarding', async status => {

@@ -40,11 +40,14 @@ export class VoiceClient {
   interviewId: string | null = null
 
   private ws: WebSocket | null = null
+  private readySocket: WebSocket | null = null
+  private desiredMuted: boolean | null = null
   private outSeq = 0
   private inSeq = 0
   private handlers = new Map<string, Set<Handler>>()
   private closedByUser = false
   private connecting = false
+  private cancelConnect: (() => void) | null = null
   private reconnectAttempts = 0
   private reconnectTimer: ReturnType<typeof setTimeout> | null = null
   private pingTimer: ReturnType<typeof setInterval> | null = null
@@ -102,57 +105,74 @@ export class VoiceClient {
       ws.binaryType = 'arraybuffer'
       this.ws = ws
       this.connecting = true
+      const isCurrentSocket = () => this.ws === ws && !this.closedByUser
 
-      const onReady = (payload: unknown) => {
-        const ready = payload as { sessionId?: string }
-        if (typeof ready.sessionId === 'string') {
-          this.sessionId = ready.sessionId
-          this.sessionStartedAt = Date.now()
-        }
+      let requestedResume: string | null = null
+      const offReady = this.on(MSG.SESSION_READY, (payload, env) => {
+        const id = (payload as { sessionId?: unknown } | null)?.sessionId
+        if (!isCurrentSocket() || typeof id !== 'string' || !id || id !== env.sessionId ||
+            (requestedResume && id !== requestedResume)) return
+        this.sessionId = id
+        this.sessionStartedAt = Date.now()
         this.connecting = false
         this.reconnectAttempts = 0
-        offUnavailable()
+        cleanup()
+        // Hold/resume may have changed while the socket was down or still authenticating.
+        // WebSocket preserves frame order; apply that intent before allowing any PCM.
+        if (this.desiredMuted !== null) this.send(MSG.MUTE, { muted: this.desiredMuted } satisfies MutePayload)
+        this.readySocket = ws
         this.startPing()
-        resolve(this.sessionId ?? '')
-      }
-      const offReady = this.on(MSG.SESSION_READY, (payload) => {
-        offReady()
-        onReady(payload)
+        resolve(id)
       })
       // No speech-to-text on the server: reject calmly, never reconnect.
       const offUnavailable = this.on(MSG.VOICE_UNAVAILABLE, () => {
         this.connecting = false
         this.closedByUser = true
-        offReady()
-        offUnavailable()
+        cleanup()
         reject(new Error('voice_unavailable'))
       })
       const cleanup = () => {
         offReady()
         offUnavailable()
+        this.cancelConnect = null
+      }
+      this.cancelConnect = () => {
+        this.connecting = false
+        cleanup()
+        reject(new Error('client_closed'))
       }
 
       ws.onopen = () => {
+        if (!isCurrentSocket()) {
+          ws.close()
+          return
+        }
         this.onConnectionChange?.(true)
+        if (!isCurrentSocket()) return
+        requestedResume = this.sessionId && Date.now() - this.sessionStartedAt < this.resumeWindowMs
+          ? this.sessionId : null
         const hello: HelloPayload = {
           interviewId,
           ...(coachMode ? { coachMode } : {}),
           token: 'cookie', // the server ignores this: identity comes from the session cookie on the upgrade
-          ...(this.sessionId && Date.now() - this.sessionStartedAt < this.resumeWindowMs
-            ? { resumeSessionId: this.sessionId }
-            : {}),
+          ...(requestedResume ? { resumeSessionId: requestedResume } : {}),
         }
         this.send(MSG.HELLO, hello)
       }
-      ws.onmessage = (event: MessageEvent) => this.handleMessage(event)
+      ws.onmessage = (event: MessageEvent) => {
+        if (isCurrentSocket()) this.handleMessage(event)
+      }
       ws.onerror = () => {
-        if (this.connecting) {
+        if (isCurrentSocket() && this.connecting) {
           this.connecting = false
           cleanup()
           reject(new Error('connection_failed'))
         }
       }
       ws.onclose = () => {
+        if (this.ws !== ws) return
+        this.ws = null
+        this.readySocket = null
         this.stopPing()
         if (this.connecting) {
           this.connecting = false
@@ -252,7 +272,7 @@ export class VoiceClient {
 
   /** Raw binary audio chunk (PCM16 16k mono, 640 bytes). No JSON envelope. */
   sendAudioChunk(chunk: ArrayBuffer | ArrayBufferView): void {
-    if (this.ws?.readyState !== WebSocket.OPEN) return
+    if (this.ws?.readyState !== WebSocket.OPEN || this.readySocket !== this.ws || this.desiredMuted === true) return
     this.ws.send(chunk)
   }
 
@@ -274,7 +294,8 @@ export class VoiceClient {
   }
 
   mute(muted: boolean): void {
-    this.send(MSG.MUTE, { muted } satisfies MutePayload)
+    this.desiredMuted = muted
+    if (this.readySocket && this.readySocket === this.ws) this.send(MSG.MUTE, { muted } satisfies MutePayload)
   }
 
   playbackComplete(turnId: string): void {
@@ -304,13 +325,13 @@ export class VoiceClient {
       this.reconnectTimer = null
     }
     this.stopPing()
-    if (this.ws && this.ws.readyState === WebSocket.OPEN) {
-      this.send(MSG.CLOSE, { reason } satisfies ClosePayload)
-      this.ws.close()
-    } else {
-      this.ws?.close()
-    }
+    const ws = this.ws
+    if (ws?.readyState === WebSocket.OPEN) this.send(MSG.CLOSE, { reason } satisfies ClosePayload)
+    this.cancelConnect?.()
     this.ws = null
+    this.readySocket = null
+    this.desiredMuted = null
+    ws?.close()
     this.sessionId = null
     this.activeTurnId = null
     this.playbackInterrupted = false

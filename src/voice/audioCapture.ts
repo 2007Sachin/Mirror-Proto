@@ -19,6 +19,8 @@ export class AudioCapture {
   private processor: ScriptProcessorNode | null = null
   private muted = false
   private stopped = true
+  private generation = 0
+  private starting = false
 
   private readonly options: AudioCaptureOptions
 
@@ -36,16 +38,27 @@ export class AudioCapture {
 
   /** Request the mic and begin emitting PCM16 chunks. Must be called from a user gesture. */
   async start(): Promise<void> {
-    if (!this.stopped) return
+    if (!this.stopped || this.starting) return
+    const generation = ++this.generation
+    this.starting = true
     let stream: MediaStream
     try {
       stream = await navigator.mediaDevices.getUserMedia({
         audio: { echoCancellation: true, noiseSuppression: true, channelCount: 1 },
       })
     } catch (error) {
+      if (generation !== this.generation) return
+      this.starting = false
       this.options.onError?.(error instanceof Error ? error : new Error('microphone_denied'))
       throw error
     }
+    if (generation !== this.generation) {
+      // The browser permission prompt cannot be cancelled by JS. Release any late tracks
+      // without connecting them to the audio graph or publishing a level update.
+      stream.getTracks().forEach(track => track.stop())
+      return
+    }
+    this.starting = false
     this.stopped = false
     this.stream = stream
 
@@ -60,7 +73,7 @@ export class AudioCapture {
     const pending: number[] = []
 
     processor.onaudioprocess = (event: AudioProcessingEvent) => {
-      if (this.stopped) return
+      if (this.stopped || generation !== this.generation) return
       const input = event.inputBuffer.getChannelData(0)
 
       let sum = 0
@@ -89,6 +102,8 @@ export class AudioCapture {
 
   /** Stop capture and release all tracks. */
   stop(): void {
+    ++this.generation
+    this.starting = false
     this.stopped = true
     this.processor?.disconnect()
     this.source?.disconnect()

@@ -158,3 +158,12 @@
 @media (min-width: 960px) {
   .iv--orb-first .iv-bar { width: min(100%, 660px); align-self: center; }
 }
+
+/* Think time is inline: keep the question in view, with an explicit mic state. */
+.iv-mic-state { display: inline-flex; align-items: center; gap: 6px; font-size: var(--m-text-meta); color: var(--muted); }
+.iv-mic-state:empty { display: none; }
+.iv-mic-state i { width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+.iv-mic-state[data-on="true"] { color: var(--ink); }
+.iv-mic-state[data-on="true"] i { background: var(--accent); }
+.iv--orb-first .iv-cbw--moment { flex-basis: 76px; }
+.iv--orb-first .iv-cbw--moment .iv-cb { width: 76px; padding-inline: 2px; }

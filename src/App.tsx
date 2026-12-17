@@ -136,14 +136,15 @@ export default function App() {
   const [view, setView] = useState<View>(() => viewFromPath(window.location.pathname))
   const voiceIntent = useRef(0)
   const launchIntent = useRef(0)
+  const profileRequest = useRef(0)
   // Auth: who is signed in. The landing is public; every other view needs a session (or the local demo).
   const session = useSession()
   const authed = session.status === 'signedIn' || session.status === 'demo'
   const signOut = async () => {
     try { await authApi.signOut() } catch { if (isNeonStaging()) { notify('Could not sign out. Please try again.'); return } /* the cookie may already be gone */ }
     session.clear()
-    profileRequest.current += 1; profileFresh.current = false
-    stopVoice(); playingRep.current = null
+    invalidateProfileRequest()
+    stopVoice(); dropPlayingRep()
     setRep(null); setRepError(''); setRepRecovery(false)
     setProfile(null); setProfileStatus('loading'); setRole(''); setVoiceMode(false)
     setSessionId(null); setAnswer(''); setAnswers([]); setReflection(null)
@@ -250,6 +251,8 @@ useEffect(() => {
   const [repError, setRepError] = useState('')
   const [repRecovery, setRepRecovery] = useState(false)
   const playingRep = useRef<{ id: string; plan: FirstRep } | null>(null)
+  const dropPlayingRep = () => { playingRep.current = null }
+  const invalidateProfileRequest = () => { profileRequest.current += 1 }
   const currentQuestionRef = useRef(currentQuestion)
   useEffect(() => { currentQuestionRef.current = currentQuestion }, [currentQuestion])
   const sessionIdRef = useRef(sessionId)
@@ -571,7 +574,7 @@ useEffect(() => {
     setSessionId(null); setScreen(null); setAnswer(''); setFlowState('idle')
     if (playingRep.current) {
       const plan = playingRep.current.plan
-      playingRep.current = null
+      dropPlayingRep()
       const breadcrumb = readRepBreadcrumb()
       rememberRepBreadcrumb(breadcrumb?.first ? { first: breadcrumb.first, transferCue: breadcrumb.transferCue } : undefined)
       setRep(plan); setRepRecovery(false); setRepError('')
@@ -646,24 +649,22 @@ useEffect(() => {
 
   /** After Settings > Delete all my data: the server and browser are already clear; empty the screen state and land on Today. */
   const afterDataDeleted = () => {
-    rememberRepBreadcrumb(); playingRep.current = null; setRep(null)
+    rememberRepBreadcrumb(); dropPlayingRep(); setRep(null)
     stopVoice()
     setVoiceMode(false)
     setAnswers([]); setAnswer(''); setRole(''); setProfile(null); setSessionId(null); setReflection(null); go('workspace'); notify('Your data is deleted. Your sign-in account is still here.')
   }
 
-  const profileRequest = useRef(0)
-  const profileFresh = useRef(false) // set when The First Interview finishes here, so a slow fetch can't overwrite it
   const loadProfile = () => {
     const identity = ++profileRequest.current
     api.getProfile()
       .then(p => {
-        if (profileFresh.current || identity !== profileRequest.current) return
+        if (identity !== profileRequest.current) return
         setProfile(p); setRole(p.role); setVoiceMode(p.mode === 'voice')
         setProfileStatus('ready')
       })
       .catch(err => {
-        if (profileFresh.current || identity !== profileRequest.current) return
+        if (identity !== profileRequest.current) return
         // Only a 404 means there is no profile yet; any other failure is an error with a retry, never onboarding.
         setProfileStatus(err instanceof ApiError && err.status === 404 ? 'none' : 'error')
       })
@@ -849,7 +850,7 @@ useEffect(() => {
     if (!plan) {
       if (profileStatus === 'loading') return <PageSkeleton label="Loading your practice" fullPage />
       if (profileStatus === 'none') return <FirstInterview onBack={() => go('home')} onDone={p => {
-        profileFresh.current = true; setProfile(p); setProfileStatus('ready'); setRole(p.role); enterFirstRep(p)
+        invalidateProfileRequest(); setProfile(p); setProfileStatus('ready'); setRole(p.role); enterFirstRep(p)
       }} />
       return <main className="workspace-error" role="alert"><p>Could not load your practice.</p><button type="button" className="m-btn" onClick={() => { setProfileStatus('loading'); loadProfile() }}>Try again</button></main>
     }
@@ -885,7 +886,7 @@ useEffect(() => {
       isFirstRep={!profile || rep !== null}
       onBack={() => go(rep ? 'firstPractice' : profile ? 'workspace' : 'home')}
       onDone={(p, saved) => {
-        profileFresh.current = true
+        invalidateProfileRequest()
         setProfile(p); setProfileStatus('ready'); setRole(p.role); setVoiceMode(p.mode === 'voice')
         if (!saved) notify('Your practice setup is ready, but it could not be saved to the practice server.')
         if (!profile || rep) enterFirstRep(p)

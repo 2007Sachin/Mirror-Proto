@@ -66,6 +66,55 @@ describe('createSarvamRealtimeStt', () => {
     stream.abort()
   })
 
+  it('preserves both sides of a VAD pause and only commits them on explicit send', async () => {
+    const url = await mockProvider(ws => {
+      let count = 0
+      ws.on('message', raw => {
+        const { event } = JSON.parse(String(raw))
+        if (event === 'audio_input' && ++count === 1)
+          ws.send(JSON.stringify({ event: 'transcript.final', text: 'I compared the cohorts.' }))
+        else if (event === 'audio_input')
+          ws.send(JSON.stringify({ event: 'transcript.partial', text: 'Then I' }))
+        if (event === 'flush')
+          ws.send(JSON.stringify({ event: 'transcript.final', text: 'Then I checked for duplicates.' }))
+      })
+    })
+    const stream = createSarvamRealtimeStt({ apiKey: 'test', realtimeUrl: url, endpointing: 'vad',
+      model: 'test', language: 'en-IN', finalizeTimeoutMs: 1000 }).startStream({ language: 'en-IN', sampleRate: 16000 })
+    try {
+      const finals: string[] = []
+      stream.onFinal(t => finals.push(t))
+      await stream.whenReady()
+      const draft = () => new Promise<string>(resolve => stream.onPartial(resolve))
+      const first = draft()
+      stream.sendAudio(Buffer.alloc(640))
+      expect(await first).toBe('I compared the cohorts.')
+      expect(finals).toEqual([])
+      const second = draft()
+      stream.sendAudio(Buffer.alloc(640))
+      expect(await second).toBe('I compared the cohorts. Then I')
+      expect(await stream.finalize()).toBe('I compared the cohorts. Then I checked for duplicates.')
+      expect(finals).toEqual(['I compared the cohorts. Then I checked for duplicates.'])
+    } finally { stream.abort() }
+  })
+
+  it('explicit send after a provider segment boundary commits the draft once', async () => {
+    const url = await mockProvider(ws => ws.on('message', raw => {
+      if (JSON.parse(String(raw)).event === 'audio_input')
+        ws.send(JSON.stringify({ event: 'transcript.final', text: 'That was the result.' }))
+    }))
+    const stream = createSarvamRealtimeStt({ apiKey: 'test', realtimeUrl: url, endpointing: 'vad',
+      model: 'test', language: 'en-IN', finalizeTimeoutMs: 1000 }).startStream({ language: 'en-IN', sampleRate: 16000 })
+    try {
+      await stream.whenReady()
+      const draft = new Promise<string>(r => stream.onPartial(r))
+      stream.sendAudio(Buffer.alloc(640))
+      await draft
+      expect(await stream.finalize()).toBe('That was the result.')
+      await expect(stream.finalize()).rejects.toThrow('already_finalized')
+    } finally { stream.abort() }
+  })
+
   it('marks the stream closed after the provider disconnects', async () => {
     const url = await mockProvider(ws => {
       ws.send(JSON.stringify({ event: 'session.begin' }))

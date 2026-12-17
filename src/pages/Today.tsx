@@ -4,7 +4,7 @@ import { buildToday } from '../features/today/buildToday'
 import { useTodayData } from '../features/today/useTodayData'
 import { ComingUp, Footer, Header, Hero, HeroLoading, ReplaysCard, SectionError, SetupCard, SinceLastWeek, Skeleton, StoriesCard } from '../features/today/sections'
 import MentorSession from '../features/mentor/MentorSession'
-import { chooseMission } from '../features/mentor/mentor'
+import { chooseMission, chooseOrbMission, mentorRoomOpening } from '../features/mentor/mentor'
 import type { TodayAction, TodayProps } from '../features/today/types'
 
 /** Today. Renders the model buildToday() returns; it decides nothing about what comes next. */
@@ -14,7 +14,7 @@ export default function Today(props: TodayProps) {
   return <TodayBody key={version} {...props} refresh={() => setVersion(v => v + 1)} />
 }
 
-function TodayBody({ busy, refresh, onSaveMentor, ...cb }: TodayProps & { refresh: () => void }) {
+function TodayBody({ busy, refresh, onSaveMentor, onStartMentorRoom, ...cb }: TodayProps & { refresh: () => void }) {
   const [now] = useState(() => new Date())
   const { input, status } = useTodayData()
   const model = buildToday(input, now)
@@ -48,10 +48,19 @@ function TodayBody({ busy, refresh, onSaveMentor, ...cb }: TodayProps & { refres
   // The greeting depends on the hero, the week and the replays; hold all of it back until every one has settled, so the copy appears once.
   const settling = status.hero === 'loading' || status.since === 'loading' || status.replays === 'loading'
   const urgent = model.hero.kind === 'resume' || model.hero.kind === 'warmup' || model.hero.kind === 'screening'
-  const mentor = onSaveMentor && !settling ? chooseMission({ role: input.profile?.role, focus: input.profile?.focus, history: input.rehearsalHistory ?? [], now }) : null
+  const mentorInput = { role: input.profile?.role, focus: input.profile?.focus, history: input.rehearsalHistory ?? [], now }
+  const typedMentor = onSaveMentor && !settling ? chooseMission(mentorInput) : null
+  const mentor = onStartMentorRoom && !settling
+    ? chooseOrbMission({ ...mentorInput, recentRooms: input.completedSessions ?? [] })
+    : typedMentor
+  const startTypedMentor = () => {
+    if (busy || !typedMentor) return
+    setActiveMentor({ plan: typedMentor, role: input.profile?.role })
+  }
   const startMentor = () => {
     if (busy || !mentor) return
-    setActiveMentor({ plan: mentor, role: input.profile?.role })
+    if (onStartMentorRoom) return onStartMentorRoom(mentorRoomOpening(mentor.mission), input.profile?.role || 'General interview practice')
+    startTypedMentor()
   }
   const stopMentor = () => { returnFocus.current = true; setActiveMentor(null) }
   if (activeMentor && onSaveMentor) return (
@@ -67,13 +76,14 @@ function TodayBody({ busy, refresh, onSaveMentor, ...cb }: TodayProps & { refres
         <div className="today-stack">
           {settling ? <HeroLoading /> : mentor && !urgent ? (
             <section className="m-card today-hero" aria-labelledby="mentor-next-heading">
-              <p className="today-kicker"><span className="today-dot" aria-hidden="true" />MIRROR Mentor · about 3 minutes</p>
+              <p className="today-kicker"><span className="today-dot" aria-hidden="true" />MIRROR Mentor · {onStartMentorRoom ? 'orb room' : 'about 3 minutes'}</p>
               <h2 id="mentor-next-heading">{mentor.mission.title}</h2>
               <p className="today-why">{mentor.reason}</p>
               <div className="today-go">
                 <button type="button" ref={mentorButton} className="m-btn" aria-busy={busy || undefined} onClick={startMentor}>Start mentor practice</button>
                 <button type="button" className="today-link" onClick={() => { if (!busy) run(model.hero.primary.action) }}>{model.hero.primary.label}</button>
               </div>
+              {onStartMentorRoom && typedMentor && <button type="button" className="today-link" onClick={startTypedMentor}>Practise two typed takes instead</button>}
               {!!model.alternates.length && <div className="today-also"><span>Other practice:</span>{model.alternates.map(({ label, action }, i) => <button key={i} type="button" className="today-link" onClick={() => { if (!busy) run(action) }}>{label}</button>)}</div>}
             </section>
           ) : <Hero model={model} busy={busy} run={run} />}

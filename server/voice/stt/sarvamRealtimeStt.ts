@@ -55,6 +55,10 @@ export function createSarvamRealtimeStt(deps: SarvamRealtimeSttDeps): SttProvide
       let closed = false
       let utteranceOpen = false
       let utteranceFinalized = false
+      // A provider segment can end on a pause. Only the user's explicit send ends the turn.
+      let committed = false
+      let prefix = ''
+      const withPrefix = (text: string) => [prefix, text.trim()].filter(Boolean).join(' ')
       const queue: Buffer[] = []
       let pendingFinal: {
         resolve: (text: string) => void
@@ -77,6 +81,7 @@ export function createSarvamRealtimeStt(deps: SarvamRealtimeSttDeps): SttProvide
       }
 
       function flushQueue() {
+        if (queue.length) ensureUtterance()
         while (queue.length && socket?.readyState === WebSocket.OPEN) {
           const chunk = queue.shift()!
           sendJson({ event: 'audio_input', audio: chunk.toString('base64') })
@@ -99,18 +104,23 @@ export function createSarvamRealtimeStt(deps: SarvamRealtimeSttDeps): SttProvide
           return
         }
         if (msg.event === 'transcript.partial' && typeof msg.text === 'string') {
-          if (!closed && !utteranceFinalized) partialCb?.(msg.text)
+          if (!closed && !utteranceFinalized) partialCb?.(withPrefix(msg.text))
           return
         }
         if (msg.event === 'transcript.final' && typeof msg.text === 'string') {
           if (utteranceFinalized && !pendingFinal) return
           utteranceFinalized = true
           utteranceOpen = false
-          finalCb?.(msg.text)
+          prefix = withPrefix(msg.text)
           if (pendingFinal) {
+            committed = true
             clearTimeout(pendingFinal.timer)
-            pendingFinal.resolve(msg.text)
+            pendingFinal.resolve(prefix)
             pendingFinal = null
+            finalCb?.(prefix)
+          } else {
+            // Provider/VAD final before the candidate presses Send: still just a draft.
+            partialCb?.(prefix)
           }
           return
         }
@@ -139,6 +149,7 @@ export function createSarvamRealtimeStt(deps: SarvamRealtimeSttDeps): SttProvide
           connectFailed = true
           if (closed) return
           if (pendingFinal) {
+            clearTimeout(pendingFinal.timer)
             pendingFinal.reject(new Error('sarvam_realtime_disconnected'))
             pendingFinal = null
             errorCb?.(new Error('sarvam_realtime_disconnected'))
@@ -180,6 +191,10 @@ export function createSarvamRealtimeStt(deps: SarvamRealtimeSttDeps): SttProvide
       return {
         sendAudio(chunk: Buffer) {
           if (closed || connectFailed) return
+          if (committed) {
+            committed = false
+            prefix = ''
+          }
           if (utteranceFinalized) {
             utteranceFinalized = false
             utteranceOpen = false
@@ -203,7 +218,12 @@ export function createSarvamRealtimeStt(deps: SarvamRealtimeSttDeps): SttProvide
         },
         async finalize(): Promise<string> {
           if (closed) throw new Error('stream_aborted')
-          if (utteranceFinalized && !pendingFinal) throw new Error('already_finalized')
+          if (committed || pendingFinal) throw new Error('already_finalized')
+          if (utteranceFinalized) {
+            committed = true
+            finalCb?.(prefix)
+            return prefix
+          }
           try {
             await Promise.race([
               ready,

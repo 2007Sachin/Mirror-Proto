@@ -75,3 +75,29 @@ export function chooseMission({role='',focus='',history,now=new Date()}:{role?:s
  const next=pool.find(x=>x.id!==c.id)??c
  return {mission:next,reason:changed?'In “'+c.title+'”, your second take added the requested detail. Try the same skill in a different situation.':'You practised “'+c.title+'”. Here’s the same skill in a fresh situation; keep this cue in mind: '+cue.heading.toLowerCase()+'.'}
 }
+
+/** An orb session uses the whole case as its first question, not a pasted requirement. */
+export function mentorRoomOpening(mission: MentorMission): string {
+  return mission.scenario + ' ' + mission.question
+}
+
+/** A completed orb answer is not a two-take comparison. Remember the scenario, without claiming improvement. */
+export function chooseOrbMission(input: Parameters<typeof chooseMission>[0] & {
+  recentRooms: { role: string; status: string; turns: readonly { question: string; answer: string }[] }[]
+}): ReturnType<typeof chooseMission> {
+  const lane = byRole(input.role ?? '', input.focus ?? '')
+  const pool = cards.filter(card => card.lane === lane)
+  for (const room of input.recentRooms) {
+    if (room.status !== 'completed' || roleKey(room.role) !== roleKey(input.role ?? '')) continue
+    const first = room.turns[0]
+    if (!first?.answer.trim()) continue
+    // The interview service can prepend a greeting, but never match a fragment of the case.
+    const previous = pool.find(card => normalize(first.question).endsWith(normalize(mentorRoomOpening(card))))
+    const next = previous && pool.find(card => card.id !== previous.id)
+    if (previous && next) return {
+      mission: next,
+      reason: 'You tried “' + previous.title + '”. Test the same skill in a different situation.',
+    }
+  }
+  return chooseMission(input)
+}

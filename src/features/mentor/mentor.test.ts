@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { SavedRehearsal } from '../rehearsal/rehearsalData'
-import { chooseMission, mentorCoach, mentorCompare } from './mentor'
+import { chooseMission, chooseOrbMission, mentorCoach, mentorCompare, mentorRoomOpening } from './mentor'
 import type { MentorMission } from './mentor'
 
 const now = new Date('2026-12-17T12:00:00Z')
@@ -90,4 +90,15 @@ describe('domain coach and comparison reviewer', () => {
     expect(mentorCompare(product,first,first+' I would change my mind if tracking failed.',cue).matched).toBe(true)
     expect(mentorCompare(product,first,first+' Thank you.',cue).matched).toBe(false)
   })
+})
+
+it('offers a new scenario after a completed orb rep without claiming a retake improved', () => {
+ const first = mentorRoomOpening(sql)
+ const base = { role: 'Data Analyst', focus: 'SQL practice', now, history: [] }
+ const recentRooms = [{ role: 'Data Analyst', status: 'completed', turns: [{ question: 'Welcome. ' + first, answer: 'I checked distinct IDs.' }] }]
+ const next = chooseOrbMission({ ...base, recentRooms })
+ expect(next.mission.id).not.toBe(sql.id)
+ expect(next.reason).toContain('same skill')
+ expect(next.reason).not.toContain('improved')
+ expect(chooseOrbMission({ ...base, recentRooms: [{...recentRooms[0], status:'in_progress'}] }).mission.id).toBe(sql.id)
 })

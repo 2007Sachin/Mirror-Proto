@@ -4,7 +4,7 @@ import type { Env } from '../env-core.js'
 import type { Repository } from '../repo/types.js'
 import type { AuthProvider, AuthUser, RepoFactory } from '../auth/types.js'
 import { TURN_TOO_LONG_MESSAGE, VOICE_LIMITS } from './limits.js'
-import { encodeServerMessage, parseClientMessage, SeqTracker, PROTOCOL_VERSION, type ServerMessageType } from './protocol.js'
+import { encodeServerMessage, parseClientMessage, SeqTracker, PROTOCOL_VERSION, type ServerMessageType, type HelloPayload } from './protocol.js'
 import type { VoiceSession } from './sessionManager.js'
 import { SessionManager } from './sessionManager.js'
 import type { SttProvider, SttStream, TtsProvider } from './providers/types.js'
@@ -16,7 +16,7 @@ import { isNimConfigured, isSarvamConfigured } from '../env-core.js'
 import { createNimClient } from '../providers/nim.js'
 import type { ReflectionProvider } from '../providers/types.js'
 import { interviewProgress, submitVoiceTurn } from './interviewBridge.js'
-import { isRepeatRequest, pickLine } from './nudgeLines.js'
+import { isHintRequest, isRepeatRequest, questionHint } from './nudgeLines.js'
 
 export type LogFn = (msg: string) => void
 
@@ -30,11 +30,6 @@ export interface VoiceGatewayDeps {
   provider?: ReflectionProvider | null
   log?: LogFn
 }
-
-/** A nudge never lands within this long of the candidate's last new words. */
-const RECENT_WORDS_MS = 2000
-
-const wordCount = (t: string) => t.trim().split(/\s+/).filter(Boolean).length
 
 const LOCALHOST_ADDR = new Set(['127.0.0.1', '::1', '::ffff:127.0.0.1'])
 
@@ -121,87 +116,11 @@ export function createVoiceGateway(deps: VoiceGatewayDeps): VoiceGateway {
     log(`voice close code=${code} session=${session?.id ?? 'none'}`)
     sendJson(ctx, 'close', session?.id ?? null, session?.currentTurnId ?? null, { code, reason })
     ctx.closed = true
-    if (session) clearSilence(session)
     try {
       ctx.ws.close(1000, code)
     } catch {
       /* already closed */
     }
-  }
-
-  const nudgeMode = deps.env.voiceNudge
-
-  function clearSilence(session: VoiceSession) {
-    if (session.silenceTimer) clearTimeout(session.silenceTimer)
-    session.silenceTimer = null
-  }
-
-  /** Start the silence clock for a turn (question just ended). The server never finalizes a turn itself. */
-  function armSilence(ctx: ConnectionCtx, session: VoiceSession, resetTurn: boolean) {
-    if (nudgeMode === 'off') return
-    if (resetTurn) {
-      const now = Date.now()
-      session.lastPartialAt = now
-      session.turnStartedAt = now
-      session.partialWords = 0
-      session.nudgeCount = 0
-      session.rambleOffered = false
-    }
-    scheduleSilence(ctx, session)
-  }
-
-  function scheduleSilence(ctx: ConnectionCtx, session: VoiceSession) {
-    clearSilence(session)
-    if (nudgeMode === 'off' || ctx.closed || ctx.session !== session || session.muted || session.machine.current !== 'listening') return
-    const due: number[] = []
-    if (session.nudgeCount === 0) {
-      due.push(session.lastPartialAt + (session.questionIndex === 0 ? deps.env.voiceNudgeFirstQuestionMs : deps.env.voiceNudgeSilenceMs))
-    } else if (session.nudgeCount === 1) {
-      due.push(session.lastPartialAt + deps.env.voiceNudgeSecondMs)
-    }
-    if (!session.rambleOffered && session.partialWords > 0) {
-      due.push(session.partialWords >= deps.env.voiceRambleWords ? 0 : session.turnStartedAt + deps.env.voiceRambleMs)
-    }
-    if (due.length === 0) return
-    const at = Math.max(Math.min(...due), session.lastPartialAt + RECENT_WORDS_MS)
-    session.silenceTimer = setTimeout(() => onSilenceTick(ctx, session), Math.max(0, at - Date.now()))
-    session.silenceTimer.unref?.()
-  }
-
-  function onSilenceTick(ctx: ConnectionCtx, session: VoiceSession) {
-    session.silenceTimer = null
-    if (ctx.closed || ctx.session !== session || session.muted || session.machine.current !== 'listening') return
-    const now = Date.now()
-    const quietFor = now - session.lastPartialAt
-    if (quietFor < RECENT_WORDS_MS) return scheduleSilence(ctx, session)
-    const rambleDue =
-      !session.rambleOffered &&
-      session.partialWords > 0 &&
-      (session.partialWords >= deps.env.voiceRambleWords || now - session.turnStartedAt >= deps.env.voiceRambleMs)
-    if (rambleDue) return fireNudge(ctx, session, 'ramble', 'ramble', quietFor)
-    if (session.nudgeCount === 0 && quietFor >= (session.questionIndex === 0 ? deps.env.voiceNudgeFirstQuestionMs : deps.env.voiceNudgeSilenceMs)) {
-      return fireNudge(ctx, session, 'silence_first', 'first', quietFor)
-    }
-    if (session.nudgeCount === 1 && quietFor >= deps.env.voiceNudgeSecondMs) {
-      return fireNudge(ctx, session, 'silence_second', 'second', quietFor)
-    }
-    scheduleSilence(ctx, session)
-  }
-
-  function fireNudge(ctx: ConnectionCtx, session: VoiceSession, reason: string, kind: 'first' | 'second' | 'ramble', silenceMs: number) {
-    if (kind === 'ramble') session.rambleOffered = true
-    else session.nudgeCount += 1
-    const turnId = session.currentTurnId
-    session.lastNudgeAt = Date.now()
-    if (nudgeMode !== 'on') {
-      log(JSON.stringify({ event: 'nudge_shadow', reason, turnId, silenceMs }))
-      return scheduleSilence(ctx, session)
-    }
-    log(JSON.stringify({ event: 'nudge_fired', reason, turnId, silenceMs }))
-    const text = pickLine(kind, session.usedLines)
-    void speakQuestion(ctx, session, text, turnId, 'line', {
-      announce: { type: kind === 'ramble' ? 'ramble_hint' : 'nudge', payload: { reason, text, turnId } },
-    })
   }
 
   function ensureSttStream(ctx: ConnectionCtx, session: VoiceSession): SttStream {
@@ -211,16 +130,6 @@ export function createVoiceGateway(deps: VoiceGatewayDeps): VoiceGateway {
       // Partials never advance state; emit only while still capturing.
       if (ctx.session === session && session.machine.current === 'listening' && !ctx.closed) {
         sendJson(ctx, 'partial_transcript', session.id, session.currentTurnId, { text })
-        const words = wordCount(text)
-        if (words > session.partialWords) {
-          session.partialWords = words
-          session.lastPartialAt = Date.now()
-          if (session.lastNudgeAt !== null && session.lastPartialAt - session.lastNudgeAt <= 3000) {
-            log(JSON.stringify({ event: 'nudge_continue', turnId: session.currentTurnId, afterMs: session.lastPartialAt - session.lastNudgeAt }))
-          }
-          session.lastNudgeAt = null
-          scheduleSilence(ctx, session)
-        }
       }
     })
     stream.onError(() => {
@@ -234,19 +143,19 @@ export function createVoiceGateway(deps: VoiceGatewayDeps): VoiceGateway {
       sendError(ctx, session, 'stt_error', 'speech recognition failed', true)
       session.machine.transition('listening', session.currentTurnId)
       sendJson(ctx, 'state', session.id, session.currentTurnId, { state: 'listening', turnId: session.currentTurnId })
-      armSilence(ctx, session, true)
       if (ctx.sttStream?.isClosed()) ctx.sttStream = null
     })
     ctx.sttStream = stream
     return stream
   }
 
-  function resetCapture(ctx: ConnectionCtx, session: VoiceSession, resetTurn = true) {
+  function resetCapture(ctx: ConnectionCtx, session: VoiceSession, newCapture = true) {
     if (ctx.sttStream?.isClosed()) ctx.sttStream = null
-    ctx.turnAudioBytes = 0
-    ctx.turnAudioRejected = false
+    if (newCapture) {
+      ctx.turnAudioBytes = 0
+      ctx.turnAudioRejected = false
+    }
     session.machine.transition('listening', session.currentTurnId)
-    armSilence(ctx, session, resetTurn)
   }
 
   async function speakQuestion(
@@ -255,10 +164,10 @@ export function createVoiceGateway(deps: VoiceGatewayDeps): VoiceGateway {
     text: string,
     turnId: string,
     kind: 'opening' | 'next' | 'line',
-    opts: { announce?: { type: ServerMessageType; payload: unknown }; spokenPrefix?: string } = {},
+    opts: { announce?: { type: ServerMessageType; payload: unknown } } = {},
   ) {
     session.pendingPlayback = kind
-    clearSilence(session)
+    if (kind !== 'line') session.currentQuestion = text
     session.machine.transition('speaking', turnId)
     sendJson(ctx, 'state', session.id, turnId, { state: 'speaking', turnId })
     if (opts.announce) sendJson(ctx, opts.announce.type, session.id, turnId, opts.announce.payload)
@@ -267,7 +176,7 @@ export function createVoiceGateway(deps: VoiceGatewayDeps): VoiceGateway {
     const abort = { aborted: false }
     ctx.ttsAbort = abort
     try {
-      for await (const chunk of tts.synthesizeStream(opts.spokenPrefix ? `${opts.spokenPrefix} ${text}` : text, { language: 'en-IN', speed: 1 })) {
+      for await (const chunk of tts.synthesizeStream(text, { language: 'en-IN', speed: 1 })) {
         if (abort.aborted || ctx.closed || ctx.session !== session) return
         ctx.ws.send(chunk)
       }
@@ -275,7 +184,7 @@ export function createVoiceGateway(deps: VoiceGatewayDeps): VoiceGateway {
       if (!abort.aborted) {
         session.machine.transition('error', turnId)
         sendError(ctx, session, 'tts_error', 'speech synthesis failed', true)
-        resetCapture(ctx, session)
+        resetCapture(ctx, session, kind !== 'line')
         sendJson(ctx, 'state', session.id, session.currentTurnId, { state: session.machine.current, turnId: session.currentTurnId })
       }
       return
@@ -284,6 +193,18 @@ export function createVoiceGateway(deps: VoiceGatewayDeps): VoiceGateway {
     sendJson(ctx, 'tts_end', session.id, turnId, { turnId })
     sessionManager.touch(session)
     void ensureSttStream(ctx, session).whenReady().catch(() => undefined)
+  }
+
+  async function speakAssistance(ctx: ConnectionCtx, session: VoiceSession, intent: 'request_hint' | 'repeat_question') {
+    const turnId = session.currentTurnId
+    const repeat = intent === 'repeat_question'
+    const text = repeat ? session.currentQuestion : questionHint(session.currentQuestion)
+    // Keep the same capture stream and byte limit: listening resumes where the user paused.
+    await speakQuestion(ctx, session, text, turnId, 'line', {
+      announce: repeat
+        ? { type: 'question', payload: { text, turnId, questionIndex: session.questionIndex, repeated: true } }
+        : { type: 'nudge', payload: { reason: 'requested_hint', text, turnId } },
+    })
   }
 
   async function runTurnPipeline(ctx: ConnectionCtx, session: VoiceSession, turnId: string) {
@@ -315,18 +236,20 @@ export function createVoiceGateway(deps: VoiceGatewayDeps): VoiceGateway {
       resetCapture(ctx, session)
       return
     }
-    if (isRepeatRequest(transcript)) {
-      // Not an answer: save nothing, keep the question index, say the question again.
-      const progress = await interviewProgress(ctx.repo, session.workspace, session.interviewId)
-      const question = progress?.currentQuestion
-      if (question && !ctx.closed && ctx.session === session) {
-        ctx.turnAudioBytes = 0
-        ctx.turnAudioRejected = false
-        session.machine.transition('thinking', turnId)
-        sendJson(ctx, 'state', session.id, turnId, { state: 'thinking', turnId })
-        await speakQuestion(ctx, session, question, turnId, 'next', { spokenPrefix: pickLine('repeat', session.usedLines) })
-        return
+    const intent = isRepeatRequest(transcript) ? 'repeat_question' : isHintRequest(transcript) ? 'request_hint' : null
+    if (intent) {
+      // A whole, explicit command is not a candidate answer. The STT stream is now drained.
+      ctx.turnAudioBytes = 0
+      ctx.turnAudioRejected = false
+      session.machine.transition('thinking', turnId)
+      if (intent === 'request_hint' && session.coachMode !== 'coached') {
+        resetCapture(ctx, session)
+        sendJson(ctx, 'state', session.id, turnId, { state: 'listening', turnId })
+        sendError(ctx, session, 'hint_unavailable', 'Hints are only available in coached practice.', true)
+      } else {
+        await speakAssistance(ctx, session, intent)
       }
+      return
     }
     sendJson(ctx, 'final_transcript', session.id, turnId, { text: transcript, confidence: undefined })
     session.machine.transition('thinking', turnId)
@@ -390,7 +313,7 @@ export function createVoiceGateway(deps: VoiceGatewayDeps): VoiceGateway {
   }
 
   async function handleHello(ctx: ConnectionCtx, msg: { payload?: unknown }) {
-    const payload = (msg.payload ?? {}) as { interviewId?: string; token?: string /* ignored: identity comes from the upgrade */; resumeSessionId?: string }
+    const payload = msg.payload as HelloPayload
     if (!stt) {
       // No speech-to-text here: say so calmly, create no session, save nothing.
       sendJson(ctx, 'voice_unavailable', null, null, { reason: 'stt_not_configured' })
@@ -437,6 +360,7 @@ export function createVoiceGateway(deps: VoiceGatewayDeps): VoiceGateway {
       const resumedProgress = await interviewProgress(ctx.repo, resumed.workspace, resumed.interviewId)
       sendJson(ctx, 'session_ready', resumed.id, resumed.currentTurnId, {
         sessionId: resumed.id,
+        coachMode: resumed.coachMode,
         interviewState: { questionIndex: resumed.questionIndex, questionCount: resumedProgress?.questionCount ?? 4 },
       })
       if (resumedProgress?.currentQuestion) {
@@ -465,6 +389,7 @@ export function createVoiceGateway(deps: VoiceGatewayDeps): VoiceGateway {
       workspace,
       interviewId: payload.interviewId as string,
       questionIndex: progress.questionIndex,
+      coachMode: payload.coachMode,
     })
     ctx.session = session
     session.machine.transition('connecting', session.currentTurnId)
@@ -472,6 +397,7 @@ export function createVoiceGateway(deps: VoiceGatewayDeps): VoiceGateway {
     void ensureSttStream(ctx, session).whenReady().catch(() => undefined)
     sendJson(ctx, 'session_ready', session.id, session.currentTurnId, {
       sessionId: session.id,
+      coachMode: session.coachMode,
       interviewState: { questionIndex: progress.questionIndex, questionCount: progress.questionCount },
     })
     const opening = progress.currentQuestion
@@ -531,6 +457,22 @@ export function createVoiceGateway(deps: VoiceGatewayDeps): VoiceGateway {
       case 'hello':
         void handleHello(ctx, parsed)
         return
+      case 'repeat_question':
+      case 'request_hint': {
+        if (!session) return
+        const { turnId } = parsed.payload as { turnId: string }
+        if (turnId !== session.currentTurnId) {
+          sendError(ctx, session, 'stale_turn', 'turn is not current', true)
+          return
+        }
+        if (session.machine.current !== 'listening' || session.muted || !session.currentQuestion) return
+        if (parsed.type === 'request_hint' && session.coachMode !== 'coached') {
+          sendError(ctx, session, 'hint_unavailable', 'Hints are only available in coached practice.', true)
+          return
+        }
+        void speakAssistance(ctx, session, parsed.type)
+        return
+      }
       case 'finalize_turn': {
         if (!session) return
         const turnId = (parsed.payload as { turnId: string }).turnId
@@ -550,7 +492,6 @@ export function createVoiceGateway(deps: VoiceGatewayDeps): VoiceGateway {
           return
         }
         if (session.machine.current !== 'listening') return
-        clearSilence(session)
         session.machine.transition('processing_speech', turnId)
         sendJson(ctx, 'state', session.id, turnId, { state: 'processing_speech', turnId })
         void ensureSttStream(ctx, session).whenReady().catch(() => undefined)
@@ -571,17 +512,17 @@ export function createVoiceGateway(deps: VoiceGatewayDeps): VoiceGateway {
         }
         if (session.machine.current === 'speaking') {
           ctx.ttsAbort.aborted = true
+          const wasLine = session.pendingPlayback === 'line'
+          session.pendingPlayback = 'none'
+          resetCapture(ctx, session, !wasLine)
           log(`voice interrupt session=${session.id} turn=${session.currentTurnId}`)
           sendJson(ctx, 'state', session.id, session.currentTurnId, { state: 'listening', turnId: session.currentTurnId })
-          session.machine.transition('listening', session.currentTurnId)
         }
-        clearSilence(session)
         return
       }
       case 'mute': {
         if (!session) return
         session.muted = (parsed.payload as { muted: boolean }).muted
-        clearSilence(session)
         if (session.muted) {
           if (session.machine.current === 'speaking' && session.pendingPlayback === 'line') {
             ctx.ttsAbort.aborted = true
@@ -589,9 +530,6 @@ export function createVoiceGateway(deps: VoiceGatewayDeps): VoiceGateway {
             sendJson(ctx, 'state', session.id, session.currentTurnId, { state: 'listening', turnId: session.currentTurnId })
             session.machine.transition('listening', session.currentTurnId)
           }
-        } else if (session.machine.current === 'listening') {
-          session.lastPartialAt = Date.now()
-          scheduleSilence(ctx, session)
         }
         return
       }
@@ -642,7 +580,6 @@ export function createVoiceGateway(deps: VoiceGatewayDeps): VoiceGateway {
     ws.on('close', () => {
       ctx.closed = true
       ctx.ttsAbort.aborted = true
-      if (ctx.session) clearSilence(ctx.session)
       ctx.sttStream?.abort()
       ctx.sttStream = null
       if (ctx.session && ctx.session.machine.current !== 'completed') {

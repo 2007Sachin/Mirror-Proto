@@ -8,6 +8,7 @@ import { serve } from '@hono/node-server'
 import { readFile } from 'node:fs/promises'
 import { spawn } from 'node:child_process'
 import { pathToFileURL } from 'node:url'
+import { analyticsLabsJourney } from './analytics-labs-journey.mjs'
 import { createNeonStagingApp } from '../server/staging/bootstrap.ts'
 if (!process.env.PLAYWRIGHT_MODULE || !process.env.CHROMIUM_EXECUTABLE) throw Error('Set PLAYWRIGHT_MODULE and CHROMIUM_EXECUTABLE to local installed files')
 const {chromium}=await import(pathToFileURL(process.env.PLAYWRIGHT_MODULE).href)
@@ -20,11 +21,11 @@ try {
  const profile={role:'Data Analyst',story:'I improved a report.',pressureQuestion:'What did you do?',pressureAnswer:'I joined tables.',summary:'I checked counts.',focus:'Explain a SQL join',firstQuestion:'How did you check the join?',resumeText:null,resumeName:null,mode:'text'}
  for (const uid of ['00000000-0000-0000-0000-000000000001','00000000-0000-0000-0000-000000000002']) await db.query('insert into mirror_staging.portable_profiles(user_id,data) values($1::uuid,$2::jsonb)',[uid,JSON.stringify(profile)])
  for(const file of ['003_runtime_rls.sql','004_invited_identity.sql','005_atomic_attempt.sql']) await db.exec(await readFile(`neon/staging/${file}`,'utf8'))
- await db.exec("insert into mirror_staging.portable_invites values ('https://auth.example.invalid','new-invited'), ('https://auth.example.invalid','skipped-invited')")
+ await db.exec("insert into mirror_staging.portable_invites values ('https://auth.example.invalid','new-invited'), ('https://auth.example.invalid','skipped-invited'), ('https://auth.example.invalid','analytics-invited')")
  await db.exec('reset search_path; set role mirror_staging_runtime')
  const owned={forIdentity:(iss,sub)=>({query:async(q,params=[])=>db.transaction(async tx=>{await tx.query("select set_config('search_path','mirror_staging,pg_catalog',true),set_config('mirror.issuer',$1,true),set_config('mirror.subject',$2,true)",[iss,sub]);return tx.query(q,params)})})}
  const {publicKey,privateKey}=await generateKeyPair('EdDSA',{extractable:true});const keys=createLocalJWKSet({keys:[{...await exportJWK(publicKey),kid:'fixture',alg:'EdDSA'}]})
- const tokens={};for(const id of ['alice','bob','new-invited','skipped-invited'])tokens[id]=await new SignJWT({email:`${id}@example.invalid`}).setProtectedHeader({alg:'EdDSA',kid:'fixture'}).setIssuer(issuer).setAudience(issuer).setSubject(id).setIssuedAt().setExpirationTime('10m').sign(privateKey)
+ const tokens={};for(const id of ['alice','bob','new-invited','skipped-invited','analytics-invited'])tokens[id]=await new SignJWT({email:`${id}@example.invalid`}).setProtectedHeader({alg:'EdDSA',kid:'fixture'}).setIssuer(issuer).setAudience(issuer).setSubject(id).setIssuedAt().setExpirationTime('10m').sign(privateKey)
  const app=createNeonStagingApp({mode:'neon-local-staging',voice:'disabled',siteOrigin:'http://127.0.0.1:3000',databaseUrl:'unused',authBaseUrl:issuer,jwksUrl:issuer+'/jwks'},{db:owned,keys})
  server=serve({fetch:app.fetch,hostname:'127.0.0.1',port:8795})
  vite=spawn('./node_modules/.bin/vite',[...(process.env.MIRROR_QA_PREBUILT==='1'?['preview','--port','3000']:[]),'--host','127.0.0.1','--strictPort'],{env:{...process.env,MIRROR_LOCAL_STAGING:'1',VITE_MIRROR_AUTH_PROVIDER:'neon-local-staging',VITE_LOCAL_ATOMIC_PROOF:'1',VITE_NEON_AUTH_URL:issuer+'/neondb/auth'},stdio:'ignore'})
@@ -42,6 +43,9 @@ try {
   return route.fulfill({status:404,json:{error:'unsupported'},headers:cors})
  }if(url.origin==='http://127.0.0.1:3000'&&url.pathname==='/api/profile'&&req.method()==='PUT'&&signed==='new-invited'&&failNextPracticeProfile){failNextPracticeProfile=false;return route.fulfill({status:503,contentType:'application/json',body:JSON.stringify({error:'synthetic temporary failure'})})}if(!['localhost','127.0.0.1'].includes(url.hostname))return route.abort();return route.continue()})
  const login=async(email)=>{await page.getByLabel('Email').fill(email);await page.getByLabel('Password').fill('synthetic-password');await page.getByRole('button',{name:'Sign in',exact:true}).click()}
+ if (process.env.MIRROR_QA_ANALYTICS_ONLY === '1') {
+  await analyticsLabsJourney(page, login)
+ } else {
  await page.goto('http://127.0.0.1:3000/workspace',{waitUntil:'domcontentloaded'});await login('alice@example.invalid');await page.getByRole('button',{name:'Account'}).waitFor();console.log('signed in and reached Today')
  await page.goto('http://127.0.0.1:3000/rehearsals',{waitUntil:'domcontentloaded'});await page.getByRole('button',{name:'Practise one answer'}).click();await page.getByRole('button',{name:'Use an example'}).click();await page.getByRole('button',{name:'Get my question'}).click();await page.getByRole('textbox',{name:'Your first answer'}).fill('I joined sessions to orders to check the totals.');await page.getByRole('button',{name:'Get feedback'}).click();await page.getByRole('textbox',{name:'Your second answer'}).fill('I joined sessions to orders and checked the counts.');await page.getByRole('button',{name:'Compare my answers'}).click();await page.getByLabel('What are you preparing for?').fill('Data Analyst');await page.getByRole('button',{name:'Save both takes'}).click();await page.getByRole('heading',{name:'Next time you practise'}).waitFor();console.log('saved rehearsal via scoped API')
  await page.goto('http://127.0.0.1:3000/reports',{waitUntil:'domcontentloaded'});await page.getByRole('button',{name:'Begin a practice'}).click();await page.getByRole('button',{name:'Type my answers'}).click();await page.getByRole('textbox',{name:'Your answer'}).fill('I joined sessions to orders and checked the row counts before presenting the result to my team.');await page.getByRole('button',{name:'Send answer',exact:true}).last().click();await page.waitForTimeout(600);await page.getByRole('button',{name:'Continue later'}).last().click();await page.getByRole('button',{name:'Pick it up'}).waitFor();console.log('typed first answer and returned to Today');await page.getByRole('button',{name:'Pick it up'}).click();
@@ -135,4 +139,5 @@ try {
  const skipped=await fetch('http://127.0.0.1:8795/api/profile',{headers:{authorization:`Bearer ${tokens['skipped-invited']}`}}).then(r=>r.json())
  if(skipped.role!=='Interview practice'||skipped.focus!=='Getting started'||skipped.story!==''||skipped.pressureAnswer!=='')throw Error('general setup captured unexpected personal data')
  console.log('390px new invite: direct setup, failed-save recovery, edit, voice-unavailable fallback, one-question feedback, immediate retry with result comparison, separately saved takes, account isolation, checkpoint recovery, browser SQLite lab, direct fresh case and general start')
+ }
 } catch(e) {console.error('FAILED:',e.message);if(page){console.log('URL:',page.url());try{console.log('HEADINGS:',await page.getByRole('heading').allTextContents());console.log('BUTTONS:',await page.getByRole('button').allTextContents());console.log('ALERTS:',await page.getByRole('alert').allTextContents())}catch{/* page may have crashed */}}process.exitCode=1} finally {if(browser)await browser.close();if(vite)vite.kill();if(server)await new Promise(r=>server.close(r));await db.close()}

@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from 'react'
 import { Mic, Keyboard, ArrowLeft, RotateCcw, ArrowRight } from 'lucide-react'
 import { RoomOrb } from '../../components/InterviewRoom'
 import JoinLab from './join-lab/JoinLab'
+import AnalyticsLab from './analytics-labs/AnalyticsLab'
+import type { AnalyticsLabId } from './analytics-labs/case'
 import { api } from '../../lib/api'
 import type { MentorCue } from './mentor'
 import './first-rep-room.css'
@@ -15,7 +17,7 @@ export type FirstRepReview = {
   comparison: { detail: string; matched: boolean } | null
 }
 
-export default function FirstRepRoom({ role, question, review, busy, error, onStart, onExit, onBack, onCorrect, transferCue, onTransfer, showJoinLab }: {
+export default function FirstRepRoom({ role, question, review, busy, error, onStart, onExit, onBack, onCorrect, transferCue, onTransfer, showJoinLab, analyticsLab, onRevenueCase }: {
   role: string
   question: string
   review?: FirstRepReview
@@ -28,6 +30,8 @@ export default function FirstRepRoom({ role, question, review, busy, error, onSt
   transferCue?: string
   onTransfer?: () => void
   showJoinLab?: boolean
+  analyticsLab?: AnalyticsLabId
+  onRevenueCase?: () => void
 }) {
   const [voice, setVoice] = useState<'checking' | 'available' | 'unavailable'>('checking')
   const [editing, setEditing] = useState<'first' | 'second' | null>(null)
@@ -81,6 +85,7 @@ export default function FirstRepRoom({ role, question, review, busy, error, onSt
           <small>This updates the coaching here, not the original saved transcript.</small>
           <div><button type="submit" className="ml-btn ml-btn--sm" disabled={!draft.trim()}>Update feedback</button><button type="button" className="ml-btn ml-btn--quiet ml-btn--sm" onClick={stopEditing}>Cancel</button></div>
         </form>}
+        {analyticsLab && review && !editing && <AnalyticsLab key={analyticsLab} kind={analyticsLab} />}
         {showJoinLab && review?.comparison && !editing && <JoinLab />}
         {error && <p className="first-rep__error" role="alert">{error}</p>}
         {!editing && <div className="first-rep__actions">
@@ -92,6 +97,7 @@ export default function FirstRepRoom({ role, question, review, busy, error, onSt
             <button className={voice === 'available' ? 'ml-btn ml-btn--quiet' : 'ml-btn'} type="button" disabled={busy} onClick={() => onStart(false)}>{retry ? <RotateCcw size={17} aria-hidden="true" /> : <Keyboard size={17} aria-hidden="true" />}{busy ? 'Opening…' : retry ? 'Try again by typing' : 'Type instead'}</button>
           </>}
         </div>}
+        {done && onRevenueCase && !editing && <button type="button" className="first-rep__link" onClick={onRevenueCase}>Try a revenue investigation</button>}
         {!done && !editing && <>
           <p className="first-rep__note" role="status">{voice === 'available' ? 'Your browser may ask for microphone access.' : voice === 'unavailable' ? 'Voice is unavailable here. You can still practise by typing.' : 'Checking whether voice is available…'}</p>
           <button className="first-rep__link" type="button" disabled={busy} onClick={onExit}>{retry ? 'Finish for now' : 'Go to Today instead'}</button>

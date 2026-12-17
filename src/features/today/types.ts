@@ -144,6 +144,7 @@ export interface TodayData { input: TodayInput; status: TodayStatus }
 /** Props of src/pages/Today.tsx (App wires them). Tests mock `useTodayData` and pass these. */
 export interface TodayProps {
   onSaveMentor?: (draft: RehearsalDraft) => Promise<unknown>
+  onRevenuePractice?: () => void
   onStartMentorRoom?: (opening: string, role: string) => void
   busy: boolean
   onStart: (question: string, speak: boolean) => void

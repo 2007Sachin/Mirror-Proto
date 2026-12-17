@@ -1,14 +1,16 @@
 // The supervisor delegates to a scenario planner, one domain coach and a comparison reviewer.
 // Deterministic by design: no model, network request, hidden grade or guessed personal history.
 import { coachJoinRep, compareJoinReps, JOIN_EXPECTED_RESULT } from './joinRep'
+import { revenueMission } from './analytics-labs/case'
 import type { SavedRehearsal } from '../rehearsal/rehearsalData'
 
-type Lane = 'decision' | 'product' | 'sql'
-type Skill = 'choice' | 'tradeoff' | 'comparison' | 'evidence' | 'grain' | 'validation'
+type Lane = 'decision' | 'product' | 'sql' | 'revenue'
+type Skill = 'choice' | 'tradeoff' | 'comparison' | 'evidence' | 'grain' | 'validation' | 'volume-price' | 'mix-fixed'
 export interface MentorMission { id: string; title: string; scenario: string; question: string; requirement: string }
 export interface MentorCue { heading: string; detail: string; excerpt: string | null; criterion: string }
 interface Card extends MentorMission { lane: Lane; skills: readonly [Skill, Skill] }
 const cards: readonly Card[] = [
+  {...revenueMission,lane:'revenue',skills:['volume-price','mix-fixed']},
   {id:'release',lane:'decision',title:'The Friday release',scenario:'Your team can fix a confusing checkout error or finish a feature promised for Friday. One engineer is free.',question:'Which work would you do first? Talk me through what you would give up.',requirement:'Make a product decision with limited engineering time.',skills:['choice','tradeoff']},
   {id:'handoff',lane:'decision',title:'The handoff nobody owns',scenario:'A customer has explained the same issue to two people. Sales wants a new form; support wants one person to own the case.',question:'What would you try first, and what would make you change your mind?',requirement:'Choose a first intervention and explain the alternative.',skills:['choice','tradeoff']},
   {id:'activation',lane:'product',title:'Sign-ups rose. Did activation?',scenario:'Sign-ups rose from 200 to 400. First purchases rose from 40 to 60. A teammate wants to double campaign spend.',question:'What would you tell the team before they change the budget?',requirement:'Turn counts into a fair comparison before recommending a spend change.',skills:['comparison','evidence']},
@@ -19,6 +21,9 @@ const cards: readonly Card[] = [
 
 type CueSpec = {heading: string; hint: string; signal: RegExp}
 const rubric: Record<Skill,CueSpec> = {
+ 'volume-price':{heading:'Separate orders from price',hint:'Compare how many orders there were and the price per order within the same product group. What would you check first?',signal:/^(?=.*\b(?:orders?|volume|units?|quantity)\b)(?=.*\b(?:prices?|per order|average selling price)\b)(?=.*\b(?:compare|check|calculate|measure|hold|constant|prior|previous|period|separate)\b)/i},
+ 'mix-fixed':{heading:'Check what people bought',hint:'Hold each product’s price at its earlier level. If more orders went to a cheaper product, how would that change revenue?',signal:/^(?=.*\b(?:product mix|order mix|sales mix|mix of|share of|shift(?:ed)? (?:toward|to)|cheaper product)\b)(?=.*\b(?:same prices?|fixed|hold|constant|earlier prices?|previous prices?|average|within each)\b)/i},
+
  choice:{heading:'Pick one first move',hint:'Finish this sentence: “I would start with ___ because ___.” Name a specific step, even if you would revisit it later.',signal:/\b(?:i would|i’d|i'd|i will|i’ll|i'll|my first (?:move|step)|prioriti[sz]e|start with|recommend)\s+(?:\w+[ -])?\w+/i},
  tradeoff:{heading:'Name what waits',hint:'Mention the other option and why you would leave it for later, or one observation that would change your choice.',signal:/\b(?:instead of|rather than|defer|postpone|trade[- ]?off|at the cost of|would switch|change my mind|if .{1,55}(?:i would|i’d|i'd|switch))\b/i},
  comparison:{heading:'Make the comparison fair',hint:'Which group or denominator belongs under the number? Say what you would compare with what, using the same time window.',signal:/\b(?:denominator|per (?:sign[- ]?up|customer|user|eligible|visitor)|control group|same cohort|conversion rate|\d+\s*(?:out of|of)\s*\d+)\b|\b\d+(?:\.\d+)?\s*%/i},
@@ -32,6 +37,7 @@ const clauses = (s:string) => s.slice(0,3000).split(/[.!?;\n]+/).map(s=>s.trim()
 // Only acknowledge an observable text cue. Never promise that a SQL explanation or decision is correct.
 function hit(skill: Skill, answer:string) {
  for (const clause of clauses(answer)) {
+   if ((skill === 'volume-price' || skill === 'mix-fixed') && /\b(?:not|never|no need|without|cannot|can.t|didn.t|wouldn.t)\b/i.test(clause)) continue
    const m = rubric[skill].signal.exec(clause)
    if (!m) continue
    if (/\b(?:not|never|no|without|cannot|can't|didn.t|wouldn.t)\b(?:\s+\w+){0,4}\s*$/i.test(clause.slice(0,m.index))) continue
@@ -63,7 +69,7 @@ export function mentorCompare(mission:MentorMission, first:string, second:string
 
 const byRole = (role:string,focus:string):Lane=>/\bsql\b/i.test(focus)?'sql':/\b(analyst|analytics|product manager|product management)\b/i.test(role)?'product':'decision'
 const roleKey=(role:string)=>normalize(role)==='general interview practice'?'':normalize(role)
-const label:Record<Lane,string>={sql:'SQL reasoning',product:'product measurement',decision:'making a decision'}
+const label:Record<Lane,string>={revenue:'revenue analysis',sql:'SQL reasoning',product:'product measurement',decision:'making a decision'}
 export function chooseMission({role='',focus='',history,now=new Date()}:{role?:string;focus?:string;history:SavedRehearsal[];now?:Date}):{mission:MentorMission;reason:string} {
  const lane=byRole(role,focus), pool=cards.filter(c=>c.lane===lane)
  const matches=history.filter(r=>roleKey(r.role)===roleKey(role)&&Date.parse(r.createdAt)<=now.getTime()+60_000).flatMap(r=>{

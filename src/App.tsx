@@ -2,6 +2,7 @@ import type { VoiceCoachMode } from './voice/protocol'
 import FirstRepRoom from './features/mentor/FirstRepRoom'
 import { chooseMission, firstRepOpening, firstRepMission, mentorCoach, mentorCompare, type MentorMission } from './features/mentor/mentor'
 import { planTransfer, transferReview } from './features/mentor/transfer'
+import { analyticsLabFor, revenueMission } from './features/mentor/analytics-labs/case'
 import RoomPreflight from './features/room/RoomPreflight'
 import { Suspense, useCallback, useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import PageSkeleton from './ui/PageSkeleton'
@@ -341,11 +342,12 @@ useEffect(() => {
       }
     } finally { setBusy(false) }
   }
-  const enterFirstRep = (p: Profile) => {
+  const openRep = (plan: FirstRep, replace = false) => {
     rememberRepBreadcrumb()
-    setRep(planFirstRep(p)); setRepError(''); setRepRecovery(false)
-    go('firstPractice', true)
+    setRep(plan); setRepError(''); setRepRecovery(false)
+    go('firstPractice', replace)
   }
+  const enterFirstRep = (p: Profile) => openRep(planFirstRep(p), true)
   const leaveFirstRep = () => {
     rememberRepBreadcrumb()
     setRep(null); setRepError(''); setRepRecovery(false); playingRep.current = null
@@ -862,7 +864,8 @@ useEffect(() => {
       review={first && cue ? { first: first.answer, source: first.source, second: plan.second?.answer, secondSource: plan.second?.source, cue, comparison: plan.second ? mentorCompare(plan.mission, first.answer, plan.second.answer, cue) : null } : undefined}
       busy={busy} error={repError}
       onBack={plan.transferCue ? undefined : () => { setRep(plan); go('firstInterview') }}
-      transferCue={plan.transferCue} showJoinLab={plan.mission.id === 'join'}
+      transferCue={plan.transferCue} showJoinLab={plan.mission.id === 'join'} analyticsLab={analyticsLabFor(plan.mission)}
+      onRevenueCase={plan.mission.id === 'activation' ? () => openRep({ role: plan.role, mission: revenueMission }, true) : undefined}
       onTransfer={nextCase ? () => {
         rememberRepBreadcrumb()
         setRep({ role: plan.role, mission: nextCase.mission, transferCue: nextCase.cue })
@@ -952,7 +955,12 @@ useEffect(() => {
         ? <Overview profile={profile} busy={busy} onStart={question => { startInterview(role, question) }} onContinue={resumeInterview} onLetGo={letGo} onScreen={id => void startScreening(id)} onOpenStories={openStories} onReplay={id => { setSessionId(id); go('report') }} onOpenItem={id => { setPracticeItem(id); go('practice') }} />
         : <Today
           onSaveMentor={draft => rehearsalApi.save(draft)}
-          onStartMentorRoom={(opening, practiceRole) => startInterview(practiceRole, opening, undefined, true)}
+          onStartMentorRoom={(opening, practiceRole) => {
+            const mission = firstRepMission(opening)
+            if (mission && analyticsLabFor(mission)) openRep({ role: practiceRole, mission })
+            else startInterview(practiceRole, opening, undefined, true)
+          }}
+          onRevenuePractice={profile ? () => openRep({ role: profile.role, mission: revenueMission }) : undefined}
           busy={busy}
           onStart={question => { startInterview(role, question) }}
           onContinue={id => resumeInterview(id, role)}

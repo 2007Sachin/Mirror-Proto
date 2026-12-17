@@ -88,6 +88,7 @@ function TodayBody({ busy, refresh, onSaveMentor, onStartMentorRoom, ...cb }: To
             </section>
           ) : <Hero model={model} busy={busy} run={run} />}
           {mentor && urgent && <button type="button" className="today-link" ref={mentorButton} onClick={startMentor}>Try a short mentor session instead</button>}
+          {!settling && !urgent && cb.onRevenuePractice && <button type="button" className="today-link" disabled={busy} onClick={cb.onRevenuePractice}>Try a revenue investigation</button>}
           {input.profile && <button type="button" className="today-edit-setup" onClick={cb.onEditPractice}>Change practice setup</button>}
 
           {status.comingUp === 'loading' ? <Skeleton id="today-up-h" title="Coming up" line="Checking your dates…" />

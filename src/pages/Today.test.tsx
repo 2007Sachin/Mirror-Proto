@@ -137,3 +137,48 @@ describe('Today: greeting appears once', () => {
     expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Welcome. Start with one question.')
   })
 })
+
+describe('mentor practice from Briefing', () => {
+  it('starts without any files, coaches one retake and refreshes from saved history', async () => {
+    const save = vi.fn(async (draft: import('../features/rehearsal/rehearsalData').RehearsalDraft) => {
+      hook.data = {
+        ...hook.data,
+        input: { ...hook.data.input, rehearsalHistory: [{ ...draft, targetId: null, createdAt: NOW.toISOString() }] },
+      }
+    })
+    show(newUser, props({ onSaveMentor: save }))
+    fireEvent.click(screen.getByRole('button', { name: 'Start mentor practice' }))
+    const firstPrompt = screen.getByRole('textbox', { name: 'Your first take' })
+    expect(screen.queryByText('Job requirement')).toBeNull()
+    fireEvent.change(firstPrompt, { target: { value: 'I would compare the reports.' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Get one coaching tip' }))
+    expect(screen.getByRole('complementary', { name: 'Your coach’s one suggestion' })).toBeTruthy()
+    fireEvent.change(screen.getByRole('textbox', { name: 'Your second take' }), { target: { value: 'I would check row counts before and after the join. Then I would compare unique order IDs and look for duplicates.' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Compare my takes' }))
+    expect(screen.getByRole('heading', { name: 'See what changed' })).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Save this practice' }))
+    await screen.findByRole('heading', { name: 'Both takes are saved' })
+    expect(save).toHaveBeenCalledTimes(1)
+    expect(save.mock.calls[0][0]).toMatchObject({ firstAnswer: 'I would compare the reports.', interviewDate: null })
+    fireEvent.click(screen.getByRole('button', { name: 'See my next step' }))
+    expect(screen.getByRole('button', { name: 'Start mentor practice' })).toBeTruthy()
+  })
+
+  it('ignores a verbatim retake and keeps both answers after a failed save', async () => {
+    const accepted = vi.fn().mockRejectedValueOnce(new Error('network')).mockResolvedValueOnce(undefined)
+    show(newUser, props({ onSaveMentor: accepted }))
+    fireEvent.click(screen.getByRole('button', { name: 'Start mentor practice' }))
+    fireEvent.change(screen.getByRole('textbox', { name: 'Your first take' }), { target: { value: 'I checked the dashboard.' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Get one coaching tip' }))
+    fireEvent.change(screen.getByRole('textbox', { name: 'Your second take' }), { target: { value: '  I checked the dashboard. ' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Compare my takes' }))
+    expect(screen.getByRole('alert').textContent).toContain('same')
+    fireEvent.change(screen.getByRole('textbox', { name: 'Your second take' }), { target: { value: 'I checked how the calculation handled duplicate orders.' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Compare my takes' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Save this practice' }))
+    expect((await screen.findByRole('alert')).textContent).toContain('Both takes are still here')
+    fireEvent.click(screen.getByRole('button', { name: 'Save this practice' }))
+    await screen.findByRole('heading', { name: 'Both takes are saved' })
+    expect(accepted.mock.calls[1][0]).toEqual(accepted.mock.calls[0][0])
+  })
+})

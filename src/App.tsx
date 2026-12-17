@@ -700,6 +700,7 @@ useEffect(() => {
       {view === 'workspace' && (profileStatus === 'ready' || profileStatus === 'none') && (TODAY_V1
         ? <Overview profile={profile} busy={busy} onStart={(question, speak) => { startInterview(role, question, speak) }} onContinue={resumeInterview} onLetGo={letGo} onScreen={id => void startScreening(id)} onOpenStories={openStories} onReplay={id => { setSessionId(id); go('report') }} onOpenItem={id => { setPracticeItem(id); go('practice') }} />
         : <Today
+          onSaveMentor={draft => rehearsalApi.save(draft)}
           busy={busy}
           onStart={(question, speak) => { startInterview(role, question, speak) }}
           onContinue={id => resumeInterview(id, role)}

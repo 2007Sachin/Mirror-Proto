@@ -4,7 +4,7 @@ import type { CoachNote, InterviewSession, InterviewSummary, Profile, Skill, Tar
 import type { AnswerAttemptRow, StoryRow } from '../../lib/data'
 import type { MatchResult } from '../../lib/matchApi'
 import type { TrackLike } from '../../practice/stats'
-import type { SavedRehearsal } from '../rehearsal/rehearsalData'
+import type { RehearsalDraft, SavedRehearsal } from '../rehearsal/rehearsalData'
 import type { PracticeSummary } from '../../practice/types'
 
 /** One saved target with what Today needs from it. `skills` and `match` are only fetched for the nearest target plus at most three others. */
@@ -17,6 +17,8 @@ export interface TodayTarget {
 export interface TodayInput {
   /** null: not loaded yet, or no profile (the coach note then 404s). */
   rehearsal?: SavedRehearsal | null
+  /** Recent saved practice from the same account-scoped request as rehearsal. */
+  rehearsalHistory?: SavedRehearsal[]
   profile: Profile | null
   coachNote: CoachNote | null
   /** Recent interviews, newest first. An `in_progress` one wins the hero. */
@@ -141,6 +143,7 @@ export interface TodayData { input: TodayInput; status: TodayStatus }
 
 /** Props of src/pages/Today.tsx (App wires them). Tests mock `useTodayData` and pass these. */
 export interface TodayProps {
+  onSaveMentor?: (draft: RehearsalDraft) => Promise<unknown>
   busy: boolean
   onStart: (question: string, speak: boolean) => void
   onContinue: (interviewId: string) => void

@@ -11,7 +11,7 @@ type Props = {
 }
 
 const EXAMPLE = 'Explain how you use SQL to investigate changes in customer conversion.'
-const STEPS = ['Requirement', 'First answer', 'Second take', 'Save your practice'] as const
+const STEPS = ['Question', 'First answer', 'Try again', 'Save'] as const
 
 export default function Rehearsal({ initial, onSave, embedded = false }: Props) {
   const [step, setStep] = useState(0)
@@ -115,6 +115,7 @@ export default function Rehearsal({ initial, onSave, embedded = false }: Props) 
   )
 
   const Heading = embedded ? 'h2' : 'h1'
+  const Subheading = embedded ? 'h3' : 'h2'
   return (
     <section className="rehearsal" aria-labelledby="rehearsal-title">
       <div className="rehearsal__inner">
@@ -124,46 +125,46 @@ export default function Rehearsal({ initial, onSave, embedded = false }: Props) 
           </li>)}
         </ol>
         <div className="rehearsal__card">
-          <Heading id="rehearsal-title" ref={heading} tabIndex={-1}>{['Practise a question for your interview', 'Give your first answer', 'Try your answer again', 'Save both takes'][step]}</Heading>
+          <Heading id="rehearsal-title" ref={heading} tabIndex={-1}>{['Try a question', 'Give your first answer', 'Try again with the feedback', 'Compare your answers'][step]}</Heading>
           {step === 0 && (
             <form onSubmit={advance}>
-              <p>Paste one requirement from the job description. You’ll get a question based on it.</p>
-              <label htmlFor="rehearsal-requirement">Job requirement</label>
+              <p>Paste one line about what the role asks you to do, or use the example.</p>
+              <label htmlFor="rehearsal-requirement">Line from the job description</label>
               <textarea id="rehearsal-requirement" required maxLength={500} rows={3} value={requirement} onChange={e => { setRequirement(e.target.value); setError('') }} placeholder="Example: Explain technical results to non-technical stakeholders." aria-invalid={Boolean(error)} aria-describedby={error ? 'rehearsal-error' : undefined} />
               {error && <p id="rehearsal-error" role="alert">{error}</p>}
-              {actions('Get my question', <button type="button" className="rehearsal__quiet" onClick={() => { setRequirement(EXAMPLE); setError('') }}>Use an example</button>)}
+              {actions('Get a question', <button type="button" className="rehearsal__quiet" onClick={() => { setRequirement(EXAMPLE); setError('') }}>Use an example</button>)}
             </form>
           )}
           {(step === 1 || step === 2) && (
             <form onSubmit={advance}>
-              <div className="rehearsal__question"><span>Based on this requirement</span><p>{requirement.trim()}</p><h2>{question}</h2></div>
+              <div className="rehearsal__question"><Subheading>{question}</Subheading><details><summary>Line you chose</summary><p>{requirement.trim()}</p></details></div>
               {feedback && <aside className="rehearsal__feedback" aria-label="Feedback on your first answer">
-                <h2>{feedback.heading}</h2>
+                <Subheading>{feedback.heading}</Subheading>
                 {feedback.excerpt && <blockquote>{feedback.excerpt}</blockquote>}
                 <p>{feedback.detail}</p>
-                {feedbackUnavailable && <p role="status">Demo guidance based on words in your answer; it may miss context.</p>}
+                {feedbackUnavailable && <p role="status">AI feedback is unavailable. This suggestion is based on keywords in your answer.</p>}
               </aside>}
-              <p>Your answer is sent to MIRROR's language-model service for feedback.</p>
+              <p>MIRROR sends your answer for feedback. Leave out private details.</p>
               <label htmlFor="rehearsal-answer">{step === 1 ? 'Your first answer' : 'Your second answer'}</label>
               <textarea key={step} id="rehearsal-answer" required maxLength={3000} rows={5} value={step === 1 ? firstAnswer : secondAnswer} onChange={e => { (step === 1 ? setFirstAnswer : setSecondAnswer)(e.target.value); setError('') }} aria-invalid={Boolean(error)} aria-describedby={error ? 'rehearsal-error' : undefined} />
               {error && <p id="rehearsal-error" role="alert">{error}</p>}
-              {actions(step === 1 ? 'Get feedback' : 'Compare my answers')}
+              {actions(step === 1 ? 'Get feedback' : 'Compare answers')}
             </form>
           )}
           {step === 3 && (
             <form onSubmit={save}>
               <p className="rehearsal__comparison">{comparison ?? 'Tailored comparison is unavailable. Read both answers and check what changed.'}</p>
               <div className="rehearsal__takes">
-                <div><h2>First answer</h2><p>{firstAnswer.trim()}</p></div>
-                <div><h2>Second answer</h2><p>{secondAnswer.trim()}</p></div>
+                <div><Subheading>First answer</Subheading><p>{firstAnswer.trim()}</p></div>
+                <div><Subheading>Second answer</Subheading><p>{secondAnswer.trim()}</p></div>
               </div>
               <div className="rehearsal__fields">
-                <div><label htmlFor="rehearsal-role">What are you preparing for?</label><input placeholder="Role or job, if known" id="rehearsal-role" required maxLength={120} value={role} onChange={e => setRole(e.target.value)} disabled={saving} /><button type="button" className="rehearsal__quiet" onClick={() => setRole("Not sure yet")}>Not sure yet</button></div>
+                <div><label htmlFor="rehearsal-role">Role you’re preparing for</label><input placeholder="For example, Data Analyst" id="rehearsal-role" required maxLength={120} value={role} onChange={e => setRole(e.target.value)} disabled={saving} /><button type="button" className="rehearsal__quiet" onClick={() => setRole("Not sure yet")}>Not sure yet</button></div>
                 <div><label htmlFor="rehearsal-date">Interview date (optional)</label><input type="date" id="rehearsal-date" min="1900-01-01" max="9999-12-31" value={interviewDate} onChange={e => setInterviewDate(e.target.value)} disabled={saving} /></div>
               </div>
               {error && <p id="rehearsal-error" role="alert">{error}</p>}
-              <p>When you choose Save both takes, this browser keeps your draft until it is saved to your account.</p>
-              {actions(saving ? 'Saving…' : 'Save both takes')}
+              <p>If you’re signed out, this browser keeps a draft until you sign in and save it.</p>
+              {actions(saving ? 'Saving…' : 'Save both answers')}
             </form>
           )}
         </div>

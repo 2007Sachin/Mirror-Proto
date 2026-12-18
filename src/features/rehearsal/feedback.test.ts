@@ -52,12 +52,12 @@ describe('job-specific rehearsal', () => {
   it('does not treat a check the learner says they skipped as adding verification', () => {
     const first = 'I used a window function to compare cohorts.'
     const second = first + ' I never checked the row counts.'
-    expect(compareAnswers(first, second)).toContain('Look at both takes')
+    expect(compareAnswers(first, second)).toContain('Read both answers')
     expect(feedbackFor('Use SQL to compare cohorts', second).heading).toBe('Show how you checked the result')
   })
 
   it('does not invent changes when detail signals stay the same', () => {
-    expect(compareAnswers('I grouped the data.', 'I grouped the rows.')).toContain('Look at both takes')
+    expect(compareAnswers('I grouped the data.', 'I grouped the rows.')).toContain('Read both answers')
     expect(compareAnswers('I grouped the data.', '  I   GROUPED the data. ')).toContain('same wording')
     expect(feedbackFor('  ', '  ').excerpt).toBeNull()
   })

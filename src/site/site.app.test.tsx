@@ -42,7 +42,7 @@ describe('marketing site inside the app', () => {
   ])('opens the %s flow from the homepage', async (label, path, heading) => {
     window.history.replaceState(null, '', '/')
     render(<App />)
-    const link = await screen.findByRole('link', { name: label, exact: true })
+    const link = await screen.findByRole('link', { name: label })
     fireEvent.click(link)
     expect(await screen.findByRole('heading', { level: 1, name: heading })).toBeTruthy()
     expect(window.location.pathname).toBe(path)

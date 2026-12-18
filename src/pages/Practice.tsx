@@ -5,6 +5,7 @@ import './practice.css'
 import { api } from '../lib/api'
 import { findItem, moduleFor, tracks } from '../practice/tracks'
 import Path from '../practice/sql/Path'
+import { joinLessonId } from '../practice/sql/join/data'
 import YourRecord from '../practice/YourRecord'
 import FolderCard from '../components/FolderCard'
 import type { AttemptReport, ItemStat, PracticeItem, PracticeSummary, Track } from '../practice/types'
@@ -138,6 +139,8 @@ export default function Practice({ initialItemId = null, onInitialConsumed, onCh
         )}
 
         {mod?.track === 'sql' && (
+          <>
+          <button type="button" className="ml-btn ml-btn--quiet ml-btn--sm pr-back" onClick={() => setItem(findItem(joinLessonId) ?? null)}>Join walkthrough</button>
           <Path
             mod={mod} stats={stats} days={summary?.days} loaded={!!summary} onAttempt={record} onBack={() => setTrack(null)}
             renderDrill={(it, onAttempt, onClose) => {
@@ -151,6 +154,7 @@ export default function Practice({ initialItemId = null, onInitialConsumed, onCh
               )
             }}
           />
+          </>
         )}
 
         {mod && mod.track !== 'sql' && (

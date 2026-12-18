@@ -1,0 +1,31 @@
+.mr-join{max-width:72rem;margin-inline:auto;color:var(--ml-ink,inherit)}
+.mr-join h1,.mr-join h2{margin:0 0 .45rem;line-height:1.15}
+.mr-join h1{font-size:clamp(1.55rem,4vw,2.5rem)}
+.mr-join h2{font-size:1.2rem}
+.mr-join>p{max-width:70ch}
+.mr-join-head,.mr-join-actions{display:flex;flex-wrap:wrap;align-items:center;gap:.55rem}
+.mr-join-head{justify-content:space-between}
+.mr-join-grid{display:grid;grid-template-columns:minmax(11rem,.83fr) minmax(0,1.4fr);gap:.8rem;align-items:start}
+.mr-join-panel{min-width:0;border:1px solid rgb(123 95 139 / 30%);border-radius:1rem;padding:clamp(.65rem,2vw,1rem);background:rgb(133 100 151 / 6%)}
+.mr-join textarea{width:100%;min-height:8rem;resize:vertical;font:inherit;font-family:ui-monospace,monospace;padding:.6rem;border-radius:.5rem;border:1px solid rgb(123 95 139 / 45%);background:transparent;color:inherit;box-sizing:border-box}
+.mr-join-actions{margin:.65rem 0}
+.mr-join button:disabled{opacity:.5;cursor:default}
+.mr-join-table{overflow:auto;margin:0 0 .65rem}
+.mr-join table{border-collapse:separate;border-spacing:0;width:100%;white-space:nowrap;text-align:left;font-size:.9rem;border:1px solid rgb(123 95 139 / 30%);border-radius:.5rem;overflow:hidden}
+.mr-join caption{font-weight:650;text-align:left;margin-bottom:.22rem}
+.mr-join th,.mr-join td{padding:.22rem .5rem}
+.mr-join th{background:rgb(133 100 151 / 14%)}
+.mr-join td{border-top:1px solid rgb(123 95 139 / 23%)}
+.mr-join summary{cursor:pointer}
+.mr-join-walk{margin-top:.8rem;max-width:45rem}
+.mr-join-pair{display:grid;grid-template-columns:minmax(0,.75fr) minmax(0,1.25fr);gap:.6rem;margin:.5rem 0}
+.mr-join-pair>div{padding:.5rem;border-radius:.5rem;background:rgb(133 100 151 / 10%)}
+.mr-join-pair small{display:block;margin-bottom:.2rem}
+.mr-join-chips{display:flex;flex-wrap:wrap;gap:.24rem}
+.mr-join-chips span{padding:.12rem .35rem;border-radius:.28rem;background:rgb(133 100 151 / 18%);font-size:.875rem}
+.mr-join-animate tbody tr{animation:mr-join-added .35s ease-out both}
+.mr-join-animate tbody tr:nth-child(2){animation-delay:.07s}
+.mr-join-animate tbody tr:nth-child(3){animation-delay:.14s}
+@keyframes mr-join-added{from{opacity:.22;background:rgb(133 100 151 / 26%)}to{opacity:1}}
+@media(prefers-reduced-motion:reduce){.mr-join-animate tbody tr{animation:none}}
+@media(max-width:43rem){.mr-join-grid{grid-template-columns:minmax(0,1fr)}.mr-join-tables{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.4rem}.mr-join th,.mr-join td{padding-inline:.3rem}}

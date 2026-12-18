@@ -118,7 +118,7 @@ export default function Practice({ initialItemId = null, onInitialConsumed, onCh
         <header className="pr-top">
           <p className="ml-eyebrow">Practice</p>
           <h1>{mod ? mod.title : 'Hands-on practice'}</h1>
-          <p className="pr-lede">{mod ? mod.blurb : 'Try a short analytics case or build a coding skill. Coding drill scores are saved to your Briefing.'}</p>
+          <p className="pr-lede">{mod ? mod.blurb : 'Try a short analytics case or build a coding skill. Your coding practice is saved to your Briefing.'}</p>
         </header>
 
         {!mod && <section className="ml-glass pam-entry" aria-labelledby="pam-entry-title">
@@ -151,7 +151,7 @@ export default function Practice({ initialItemId = null, onInitialConsumed, onCh
                       }),
                       ...(t.track === 'python' ? [PYTHON_NOTE] : []),
                     ]}
-                    onOpen={() => setTrack(t.track)}
+                    onOpen={() => { setTrack(t.track); if (t.track === 'sql') window.scrollTo({ top: 0, behavior: 'instant' }) }}
                   />
                 </li>
               )

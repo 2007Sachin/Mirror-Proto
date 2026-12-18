@@ -106,14 +106,14 @@ describe('URL routing', () => {
   it('keeps the website at / for a signed-in user too', async () => {
     session.current = signedIn
     render(<App />)
-    expect((await screen.findByRole('heading', { level: 1 })).textContent).toContain('Practise interviews for data and analytics roles')
+    expect((await screen.findByRole('heading', { level: 1 })).textContent).toContain('Practise for your data analyst interview')
     expect(window.location.pathname).toBe('/')
   })
 
   it('shows the new marketing home at / to a signed-out visitor', async () => {
     session.current = signedOut
     render(<App />)
-    expect((await screen.findByRole('heading', { level: 1 })).textContent).toContain('Practise interviews for data and analytics roles')
+    expect((await screen.findByRole('heading', { level: 1 })).textContent).toContain('Practise for your data analyst interview')
     expect(window.location.pathname).toBe('/')
   })
 

@@ -215,7 +215,7 @@ export default function FirstInterview({
         <div className="ml-fi-center">
         <p className="ml-fi-hello" aria-live="polite">
           <span className="ml-fi-line is-on">Hi, I’m MIRROR.</span>
-          <span className={`ml-fi-line${beat >= 1 ? ' is-on' : ''}`}>No one is judging this. It’s just a conversation.</span>
+          <span className={`ml-fi-line${beat >= 1 ? ' is-on' : ''}`}>Your answer helps me choose what we practise.</span>
         </p>
         <h1 id="fi-q" className={`ml-fi-question${beat >= 2 ? ' is-on' : ''}`} aria-label={ONE_QUESTION}>
           {words.map((w, i) => <span key={i} aria-hidden="true" style={{ ['--i' as string]: i }}>{w} </span>)}

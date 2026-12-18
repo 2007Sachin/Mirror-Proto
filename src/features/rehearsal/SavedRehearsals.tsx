@@ -86,12 +86,12 @@ export default function SavedRehearsals({ email, onStart, targetId }: {
   return (
     <div className="workspace-content saved-rehearsals">
       <header className="page-title saved-rehearsals__head">
-        <div><h2>Improve one answer</h2><p>Practise a job requirement, get feedback, and compare two takes.</p></div>
+        <div><h2>Improve one answer</h2><p>Revisit a saved question or practise a new one.</p></div>
         <button className="m-btn" type="button" onClick={() => onStart(selectedTarget ? { role: selectedTarget.role, interviewDate: selectedTarget.interviewDate, targetId: selectedTarget.id } : undefined)}>Practise one answer <ArrowRight size={16} aria-hidden="true" /></button>
       </header>
       {pending && !targetId && (
         <section className="m-card saved-rehearsals__pending" aria-labelledby="pending-rehearsal-title">
-          <h2 id="pending-rehearsal-title">Save your two takes</h2>
+          <h2 id="pending-rehearsal-title">Save your two answers</h2>
           <p>Both answers for {pending.role} {pending.interviewDate ? `on ${dateLabel(pending.interviewDate)}` : '(date not set)'} are in this browser. Save them to {email || 'this account'} to review them later.</p>
           {saveFailed && <p role="alert">We couldn’t save your rehearsal. Both answers are still in this browser, so you can try again.</p>}
           <div className="saved-rehearsals__actions">
@@ -103,7 +103,7 @@ export default function SavedRehearsals({ email, onStart, targetId }: {
           </div>
         </section>
       )}
-      {saved && <p role="status">Both takes are saved.</p>}
+      {saved && <p role="status">Both answers are saved.</p>}
       {linkError && <p role="alert">Could not load jobs or update the link. Try again.</p>}
       {listFailed ? (
         <div className="m-card saved-rehearsals__pending">
@@ -111,7 +111,7 @@ export default function SavedRehearsals({ email, onStart, targetId }: {
           <button className="m-btn m-btn--quiet" type="button" onClick={() => { setListFailed(false); setVersion(current => current + 1) }}>Try again</button>
         </div>
       ) : rows === null ? <PageSkeleton label="Loading your rehearsals" /> : visible?.length === 0 && (!pending || !!targetId) ? (
-        <p className="m-quiet">Start with one requirement from the job description you want to prepare for.</p>
+        <p className="m-quiet">Start with one line from the job description or use the example.</p>
       ) : groupsOf(visible ?? []).map(group => {
         const latest = group[0]
         const next = feedbackFor(latest.requirement, latest.secondAnswer)
@@ -122,9 +122,9 @@ export default function SavedRehearsals({ email, onStart, targetId }: {
                 {latest.interviewDate && <p className="saved-rehearsals__date"><CalendarDays size={16} aria-hidden="true" /><time dateTime={latest.interviewDate}>{dateLabel(latest.interviewDate)}</time></p>}
                 <h2>{latest.role}</h2>
               </div>
-              <button className="m-btn m-btn--quiet" type="button" onClick={() => onStart({ role: latest.role, interviewDate: latest.interviewDate })}>Practise another requirement</button>
+              <button className="m-btn m-btn--quiet" type="button" onClick={() => onStart({ role: latest.role, interviewDate: latest.interviewDate })}>Practise another question</button>
             </header>
-            <div className="saved-rehearsals__next"><h3>Next time you practise</h3><p><strong>{next.heading}</strong> {next.detail}</p><button className="m-btn m-btn--quiet" type="button" onClick={() => onStart({ role: latest.role, interviewDate: latest.interviewDate, requirement: latest.requirement, targetId: latest.targetId ?? undefined })}>Practise this requirement again</button></div>
+            <div className="saved-rehearsals__next"><h3>Next time you practise</h3><p><strong>{next.heading}</strong> {next.detail}</p><button className="m-btn m-btn--quiet" type="button" onClick={() => onStart({ role: latest.role, interviewDate: latest.interviewDate, requirement: latest.requirement, targetId: latest.targetId ?? undefined })}>Try this question again</button></div>
             {group.map(item => (
               <details key={item.id}>
                 <summary>{item.requirement}</summary>

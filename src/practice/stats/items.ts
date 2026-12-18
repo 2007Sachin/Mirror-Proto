@@ -49,6 +49,16 @@ const t5 = twoProp(50000, 1000000, 51500, 1000000)
 // 14. Guardrail
 const gp = twoProp(1500, 50000, 1650, 50000), gg = twoProp(500, 50000, 650, 50000)
 
+// Subscription retries & recovery: fictional billing counts. One eligible failed subscription per account.
+const recoveryWeek = { mature: 2400, recovered: 900, attempts: 3800, fresh: 300 }
+const recoveryTrial = { size: 6000, recovered: [2160, 2340], complained: [84, 156], minimum: .01, maxExtraComplaints: .005 }
+const recoveryLift = twoProp(recoveryTrial.recovered[0], recoveryTrial.size, recoveryTrial.recovered[1], recoveryTrial.size)
+const complaintLift = twoProp(recoveryTrial.complained[0], recoveryTrial.size, recoveryTrial.complained[1], recoveryTrial.size)
+const recoveryPilot = { size: 4000, recovered: [1440, 1500], attempts: [7200, 5000] }
+const pilotLift = twoProp(recoveryPilot.recovered[0], recoveryPilot.size, recoveryPilot.recovered[1], recoveryPilot.size)
+const attemptRates = recoveryPilot.recovered.map((paid, i) => pc(paid / recoveryPilot.attempts[i]))
+const ciText = (t: ReturnType<typeof twoProp>) => `${pts(t.ci[0])} to ${pts(t.ci[1])} percentage points`
+
 export const items: StatsItem[] = [
   {
     id: 'stats-mean-vs-median', topic: 'Descriptive stats', level: 1, title: 'Average order value with one huge order', minutes: 3,
@@ -246,6 +256,55 @@ export const items: StatsItem[] = [
     summary: 'A win on the goal metric does not count if a guardrail gets clearly worse. Understand the trade before shipping.',
     working: [`Signups: ${pc(gp.p1)} vs ${pc(gp.p2)}, z = ${gp.z.toFixed(2)}, p ${pv(gp.p)}`, `Cancels: ${pc(gg.p1)} vs ${pc(gg.p2)}, z = ${gg.z.toFixed(2)}, p ${pv(gg.p)}`],
   },
+  {
+    id: 'stats-recovery-denominator', topic: 'Descriptive stats', level: 1, title: 'What counts as a recovered subscription?', minutes: 3,
+    scenario: `In a fictional billing report, ${n(recoveryWeek.mature)} unique subscriptions had a failed renewal with a full seven days of follow-up. Of those, ${n(recoveryWeek.recovered)} paid within seven days and ${n(recoveryWeek.attempts)} automated retries were logged. Another ${n(recoveryWeek.fresh)} failed renewals have not had a full week yet. Count each subscription at its first qualifying failure.`,
+    question: 'What should Finance report as the 7-day recovery rate?',
+    options: [
+      { text: `${pc(recoveryWeek.recovered / recoveryWeek.attempts)}: recovered subscriptions divided by retry attempts`, why: 'A subscription can produce several attempts, and some pay manually. This mixes two different units and does not measure the share of subscriptions recovered.' },
+      { text: `${pc(recoveryWeek.recovered / recoveryWeek.mature)}: recovered subscriptions divided by failed subscriptions with seven days of follow-up`, why: 'Right. Count each eligible subscription once, include those that never retried, and use the same seven-day observation window for everyone.' },
+      { text: `${pc(recoveryWeek.recovered / (recoveryWeek.mature + recoveryWeek.fresh))}: include the recent failures in the denominator`, why: 'This puts newer failures in the denominator before they have had a fair chance to pay. Their status is still incomplete, not necessarily unrecovered.' },
+      { text: 'Only use subscriptions that were retried', why: 'This leaves out eligible subscriptions that were never reached or paid manually. The report is about the whole failed cohort, not only automated retry traffic.' },
+    ],
+    best: 1,
+    summary: 'Use the same unit and observation window above and below the fraction. Recovery belongs to subscriptions, not attempts.',
+    working: [`${n(recoveryWeek.recovered)} paid by day 7 ÷ ${n(recoveryWeek.mature)} failed subscriptions with all 7 days observed = ${pc(recoveryWeek.recovered / recoveryWeek.mature)}`],
+  },
+  {
+    id: 'stats-recovery-guardrail', topic: 'Ship or not', level: 2, title: 'Recovery improved. Can the retry schedule ship?', minutes: 5,
+    scenario: `For a fictional trial, ${n(recoveryTrial.size)} failed subscriptions were randomized per arm, at the first failure, with seven full days observed for each. Paid: ${n(recoveryTrial.recovered[0])} on current cadence and ${n(recoveryTrial.recovered[1])} on new cadence. Complained at least once: ${recoveryTrial.complained[0]} and ${recoveryTrial.complained[1]}. The recovery lift interval is ${ciText(recoveryLift)} and the complaint lift interval is ${ciText(complaintLift)} (both 95%). Before launch the team required at least +${pts(recoveryTrial.minimum)} points in recovery, with no more than +${pts(recoveryTrial.maxExtraComplaints)} points in complaints. Use the full intervals to assess these limits.`,
+    question: 'What should the team do with the new retry schedule?',
+    options: [
+      { text: 'Roll it out: the recovery interval clears the minimum', why: 'The recovery result meets its threshold, but that is only one of the two pre-agreed launch conditions.' },
+      { text: 'Roll out only to people who did not complain in the trial', why: 'Complaint status is only known after exposure. Selecting customers based on a result of treatment does not establish a safe audience for a rollout.' },
+      { text: 'Hold the rollout, understand the complaint increase, and retest an adjusted schedule', why: `Right. Recovery clears the minimum, but even the lower end of the complaint lift (${pts(complaintLift.ci[0])} points) exceeds the permitted increase of ${pts(recoveryTrial.maxExtraComplaints)} points. Both conditions matter.` },
+      { text: 'Run the same trial for longer until complaint significance disappears', why: 'The planned trial already produced a decision. Adding users until a result looks better changes the test rule without addressing the customer problem.' },
+    ],
+    best: 2,
+    summary: 'A stronger recovery rate cannot override a customer harm limit set before the trial.',
+    working: [
+      `Recovery: ${pc(recoveryLift.p1)} → ${pc(recoveryLift.p2)}; +${pts(recoveryLift.diff)} points, 95% interval ${ciText(recoveryLift)}.`,
+      `Complaints: ${pc(complaintLift.p1)} → ${pc(complaintLift.p2)}; +${pts(complaintLift.diff)} points, 95% interval ${ciText(complaintLift)}.`,
+    ],
+  },
+  {
+    id: 'stats-recovery-unit', topic: 'A/B test pitfalls', level: 3, title: 'When retries distort an experiment', minutes: 6,
+    scenario: `A fictional follow-up compares a lighter retry cadence with the current cadence. ${n(recoveryPilot.size)} eligible subscriptions per arm were randomized at the first failed renewal; each account has one eligible subscription, seven days of follow-up, and at most one successful payment. Each payment was logged as a successful attempt. Current: ${n(recoveryPilot.recovered[0])} paid after ${n(recoveryPilot.attempts[0])} logged attempts. Lighter cadence: ${n(recoveryPilot.recovered[1])} paid after ${n(recoveryPilot.attempts[1])} attempts. The retry policy itself changes how many attempts get logged. The 95% interval per assigned subscription is ${ciText(pilotLift)}.`,
+    question: `The dashboard says a ${attemptRates[0]} → ${attemptRates[1]} win per attempt. What do you tell the launch team?`,
+    options: [
+      { text: 'Ship: the per-attempt increase is our experiment lift', why: 'The policy changes the number of tries. A smaller denominator can make the per-attempt rate climb even if the subscription recovery rate barely moves.' },
+      { text: 'Make both groups have the same number of attempts by dropping excess retries', why: 'Trimming attempts does not recreate random assignment and can remove harder-to-recover subscriptions or their later successful payments.' },
+      { text: 'Use subscriptions, but ship because more of them paid', why: `This uses the right unit, but the 95% interval (${ciText(pilotLift)}) includes no lift. The point estimate is not enough to establish a recovery win.` },
+      { text: 'Report recovery per assigned subscription, treat retries as volume, and don’t claim a recovery win yet', why: `Right. Recovery is ${pc(pilotLift.p1)} vs ${pc(pilotLift.p2)} and the 95% interval includes zero. Attempts can describe operational load, but they are created by treatment and several can belong to the same subscription; they are not independent experiment units.` },
+    ],
+    best: 3,
+    summary: 'Use the randomized unit for the causal comparison. Track attempts separately to understand the operational cost of the policy.',
+    working: [
+      `Current: ${n(recoveryPilot.recovered[0])}/${n(recoveryPilot.size)} = ${pc(pilotLift.p1)}; lighter: ${n(recoveryPilot.recovered[1])}/${n(recoveryPilot.size)} = ${pc(pilotLift.p2)}.`,
+      `Recovery difference: +${pts(pilotLift.diff)} points; 95% interval ${ciText(pilotLift)}.`,
+      `Operational volume: ${(recoveryPilot.attempts[0] / recoveryPilot.size).toFixed(2)} vs ${(recoveryPilot.attempts[1] / recoveryPilot.size).toFixed(2)} attempts per assigned subscription.`,
+    ],
+  },
 ]
 
 interface StudyTable {
@@ -354,5 +413,34 @@ export const statsBriefs: Record<string, StatsBrief> = {
       ['Signups', pc(gp.p1), pc(gp.p2), pv(gp.p)], ['Cancelled in a week', pc(gg.p1), pc(gg.p2), pv(gg.p)],
     ] },
     hint: 'What harm was the team trying to detect with the second metric? Is that harm relevant to a launch decision?',
+  },
+  'stats-recovery-denominator': {
+    context: 'Fictional subscription case. Finance measures recovery within seven days of the first failed renewal. A recovered subscription paid by day 7, by retry or manually.',
+    table: { caption: 'The weekly billing snapshot', labels: ['Count', 'Total'], rows: [
+      ['Failed subscriptions with all 7 days observed', n(recoveryWeek.mature)],
+      ['Of those, paid by day 7', n(recoveryWeek.recovered)],
+      ['Automated retries among those subscriptions', n(recoveryWeek.attempts)],
+      ['Other failed subscriptions, less than 7 days observed', n(recoveryWeek.fresh)],
+    ] },
+    hint: 'Can the same subscription create several rows? Think about which counts use the same amount of follow-up.',
+  },
+  'stats-recovery-guardrail': {
+    context: `Fictional trial, ${n(recoveryTrial.size)} failed subscriptions assigned per arm and observed for seven days. To expand the rollout, recovery must gain at least ${pts(recoveryTrial.minimum)} points and complaints cannot rise more than ${pts(recoveryTrial.maxExtraComplaints)} points. Check both against the full 95% intervals.`,
+    table: { caption: 'Outcomes and 95% intervals for lift', labels: ['By day 7', 'Current', 'New', 'Lift (pts)'], rows: [
+      ['Paid', n(recoveryTrial.recovered[0]), n(recoveryTrial.recovered[1]), 'See chart'],
+      ['Complained', n(recoveryTrial.complained[0]), n(recoveryTrial.complained[1]), `${pts(complaintLift.ci[0])} to ${pts(complaintLift.ci[1])}`],
+    ] },
+    interval: difference(recoveryLift, recoveryTrial.minimum * 100),
+    hint: 'One outcome is meant to improve. For the other, an increase is a cost. Read the two ranges against their different limits.',
+  },
+  'stats-recovery-unit': {
+    context: 'Fictional follow-up. Each account contributes one failed subscription, assigned before any retries and observed for seven days. A paid subscription counts as one successful attempt. The interval is based on all assigned subscriptions.',
+    table: { caption: 'Seven-day trial totals', labels: ['Count', 'Current', 'Lighter'], rows: [
+      ['Assigned subscriptions', n(recoveryPilot.size), n(recoveryPilot.size)],
+      ['Logged attempts', n(recoveryPilot.attempts[0]), n(recoveryPilot.attempts[1])],
+      ['Subscriptions paid', n(recoveryPilot.recovered[0]), n(recoveryPilot.recovered[1])],
+    ] },
+    interval: difference(pilotLift),
+    hint: 'Which denominator was fixed before assignment, and which one can the retry policy change?',
   },
 }

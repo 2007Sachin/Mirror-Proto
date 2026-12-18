@@ -149,4 +149,84 @@ export const problems: PyProblem[] = [
       { name: 'k bigger than words', call: 'top_k(["a", "a"], 5)', expected: '["a"]' },
     ],
   },
+  {
+    id: 'python-subscription-outcomes', topic: 'Data cleaning', level: 1, title: 'Clean and count billing outcomes', minutes: 7,
+    prompt: 'The billing export stores each attempt as a dictionary. Write count_outcomes(rows). Strip spaces and lowercase each status, then count "failed" and "paid". Skip missing or non-text statuses and ignore anything else. Return both keys, even if one count is zero.',
+    starter: 'def count_outcomes(rows):\n    pass\n',
+    hint: 'Start with both counters at zero. Read status using row.get("status"). Check that it is text before calling strip() and lower().',
+    solution: `def count_outcomes(rows):
+    counts = {"failed": 0, "paid": 0}
+    for row in rows:
+        raw = row.get("status")
+        if isinstance(raw, str):
+            status = raw.strip().lower()
+            if status in counts:
+                counts[status] += 1
+    return counts
+`,
+    tests: [
+      { name: 'Spaces and capitals', call: 'count_outcomes([{"status":" PAID "}, {"status":"Failed"}, {"status":"paid"}])', expected: '{"failed":1,"paid":2}' },
+      { name: 'Missing, non-text and unknown', call: 'count_outcomes([{}, {"status":None}, {"status":3}, {"status":"void"}, {"status":" "}, {"status":" FAILED "}])', expected: '{"failed":1,"paid":0}' },
+      { name: 'Empty export', call: 'count_outcomes([])', expected: '{"failed":0,"paid":0}' },
+    ],
+  },
+  {
+    id: 'python-subscription-replayed-retries', topic: 'Strings and dicts', level: 2, title: 'Find recovered invoices without double-counting', minutes: 11,
+    prompt: 'Write recovered_invoices(events). Each row is [event_id, invoice_id, status], with status "failed" or "paid". The list is in event order but can contain replays. Skip rows with an empty event_id or invoice_id, or an unknown status, then keep only the first valid row for each event_id. An invoice is recovered if a paid event comes after a failed event for that invoice. Return sorted unique invoice IDs.',
+    starter: 'def recovered_invoices(events):\n    pass\n',
+    hint: 'Keep separate sets for event IDs you have seen, invoices that have failed, and invoices that were recovered.',
+    solution: `def recovered_invoices(events):
+    seen, failed, recovered = set(), set(), set()
+    for event_id, invoice_id, status in events:
+        if not event_id or not invoice_id or status not in ("failed", "paid"):
+            continue
+        if event_id in seen:
+            continue
+        seen.add(event_id)
+        if status == "failed":
+            failed.add(invoice_id)
+        elif invoice_id in failed:
+            recovered.add(invoice_id)
+    return sorted(recovered)
+`,
+    tests: [
+      { name: 'Replay and distinct payment', call: 'recovered_invoices([["e1","A","failed"], ["e1","A","failed"], ["e2","A","paid"], ["e3","A","paid"]])', expected: '["A"]' },
+      { name: 'A payment before failure does not count', call: 'recovered_invoices([["e1","A","paid"], ["e2","A","failed"], ["e3","B","failed"], ["e4","C","paid"]])', expected: '[]' },
+      { name: 'Malformed records do not consume IDs', call: 'recovered_invoices([["","A","paid"], ["e1","","failed"], ["e1","A","failed"], ["e2","A","ignored"], ["e2","A","paid"]])', expected: '["A"]' },
+      { name: 'The first valid event wins and invoices sort', call: 'recovered_invoices([["1","B","failed"], ["1","C","failed"], ["2","B","paid"], ["3","C","paid"], ["4","A","failed"], ["5","A","paid"]])', expected: '["A","B"]' },
+    ],
+  },
+  {
+    id: 'python-subscription-cohort-reconciliation', topic: 'Lists and loops', level: 3, title: 'Reconcile a failed-invoice cohort', minutes: 16,
+    prompt: 'Write reconcile_retries(events, start, end, as_of). Each row is [event_id, invoice_id, day, status]. IDs are case-sensitive strings or None. A valid row has nonempty IDs, a nonnegative integer day (not a boolean), and status "failed", "paid" or "void". Keep the first valid row per event_id in input order, then ignore events after as_of. Order the remaining events by day, then event_id alphabetically to break ties. An invoice is in the cohort only if its first failure in the available history is on a day from start through end (inclusive). Classify each cohort invoice by its last event as of as_of: paid → recovered, failed → pending, void → closed. Return a dict with these three keys, each holding sorted invoice IDs, with empty lists for empty groups.',
+    starter: 'def reconcile_retries(events, start, end, as_of):\n    pass\n',
+    hint: 'Deduplicate valid rows before sorting or applying the cutoff. Walk the sorted events once and store each invoice’s first failed day and latest status.',
+    solution: `def reconcile_retries(events, start, end, as_of):
+    unique = {}
+    for event_id, invoice_id, day, status in events:
+        if event_id and invoice_id and type(day) is int and day >= 0 and status in ("failed", "paid", "void"):
+            unique.setdefault(event_id, (day, event_id, invoice_id, status))
+    first_failure, latest = {}, {}
+    for day, event_id, invoice_id, status in sorted(unique.values()):
+        if day > as_of:
+            break
+        if status == "failed":
+            first_failure.setdefault(invoice_id, day)
+        latest[invoice_id] = status
+    buckets = {"paid": "recovered", "failed": "pending", "void": "closed"}
+    result = {"recovered": [], "pending": [], "closed": []}
+    for invoice_id in sorted(first_failure):
+        if start <= first_failure[invoice_id] <= end:
+            result[buckets[latest[invoice_id]]].append(invoice_id)
+    return result
+`,
+    tests: [
+      { name: 'Unsorted input, bounded cohort and cutoff', call: 'reconcile_retries([["e5","A",8,"paid"], ["e2","A",2,"failed"], ["e4","B",5,"failed"], ["e3","A",5,"paid"], ["e1","Z",1,"failed"], ["e6","Z",4,"failed"]],2,5,6)', expected: '{"recovered":["A"],"pending":["B"],"closed":[]}' },
+      { name: 'Last state and same-day event ID tie break', call: 'reconcile_retries([["z","A",4,"void"], ["b","B",4,"paid"], ["a","A",4,"failed"], ["c","A",4,"paid"], ["aa","B",4,"failed"]],4,4,4)', expected: '{"recovered":["B"],"pending":[],"closed":["A"]}' },
+      { name: 'Invalid rows, replays and sorting by invoice', call: 'reconcile_retries([["e9","B",None,"failed"], ["e9","B",2,"failed"], ["e9","A",2,"failed"], ["e8","A",2,"failed"], ["e7","B",True,"paid"], ["e6",None,2,"void"], ["e5","X",2,"unknown"]],2,2,2)', expected: '{"recovered":[],"pending":["A","B"],"closed":[]}' },
+      { name: 'Deduplication happens before the as-of cutoff', call: 'reconcile_retries([["e1","A",1,"failed"], ["e2","A",8,"paid"], ["e2","A",4,"paid"]],1,1,5)', expected: '{"recovered":[],"pending":["A"],"closed":[]}' },
+      { name: 'A later failure reopens a recovered invoice', call: 'reconcile_retries([["f1","A",3,"failed"], ["p1","A",4,"paid"], ["f2","A",8,"failed"], ["p2","X",4,"paid"]],3,3,8)', expected: '{"recovered":[],"pending":["A"],"closed":[]}' },
+      { name: 'No cohort', call: 'reconcile_retries([],1,5,7)', expected: '{"recovered":[],"pending":[],"closed":[]}' },
+    ],
+  },
 ]

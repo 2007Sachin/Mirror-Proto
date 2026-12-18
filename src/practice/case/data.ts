@@ -71,6 +71,61 @@ function abSeed(): string {
   return `CREATE TABLE ab_results (variant TEXT, platform TEXT, users INTEGER, purchases INTEGER, crashed_users INTEGER);\n${ins('ab_results', rows)}`
 }
 
+// ---- Case 4: a retry pilot ran more attempts, but completed wallet recoveries fell. ----
+function renewalRetrySeed(): string {
+  const invoices: (string | number)[][] = []
+  const attempts: (string | number)[][] = []
+  for (const policy of ['current', 'pilot']) {
+    for (const method of ['saved_card', 'digital_wallet']) {
+      const recovered = policy === 'pilot' && method === 'digital_wallet' ? 7 : 12
+      for (let n = 1; n <= 25; n++) {
+        const invoice = `${policy}-${method}-${n}`
+        const mature = n <= 20
+        const day = mature ? '2026-12-10' : '2026-12-13'
+        invoices.push([invoice, policy, method, `${day} 00:00:00`])
+        attempts.push([invoice, 1, `${day} 06:00:00`, 'failed'])
+        if (mature && n <= recovered) {
+          attempts.push([invoice, 2, '2026-12-11 06:00:00', 'succeeded'])
+        } else {
+          attempts.push([invoice, 2, `${day} 12:00:00`, 'failed'])
+          if (policy === 'pilot') {
+            attempts.push([invoice, 3, `${day} 18:00:00`, 'failed'])
+            if (mature) attempts.push([invoice, 4, '2026-12-12 08:00:00', n % 3 === 0 ? 'succeeded' : 'failed'])
+          }
+        }
+      }
+    }
+  }
+  return [
+    'CREATE TABLE failed_invoices (invoice_id TEXT PRIMARY KEY, retry_policy TEXT, payment_method TEXT, first_failed_at TEXT);',
+    'CREATE TABLE retry_attempts (invoice_id TEXT, retry_number INTEGER, attempted_at TEXT, result TEXT, PRIMARY KEY (invoice_id, retry_number));',
+    ins('failed_invoices', invoices),
+    ins('retry_attempts', attempts),
+  ].join('\n')
+}
+
+const renewalRecoveryByMethod = `WITH mature AS (
+  SELECT invoice_id, retry_policy, payment_method, first_failed_at
+  FROM failed_invoices
+  WHERE datetime(first_failed_at, '+48 hours') <= '2026-12-14 00:00:00'
+), recovery AS (
+  SELECT m.*,
+    EXISTS (
+      SELECT 1 FROM retry_attempts a
+      WHERE a.invoice_id = m.invoice_id
+        AND a.result = 'succeeded'
+        AND a.attempted_at > m.first_failed_at
+        AND a.attempted_at <= datetime(m.first_failed_at, '+48 hours')
+    ) AS recovered
+  FROM mature m
+)
+SELECT payment_method, retry_policy, COUNT(*) AS eligible_invoices,
+       SUM(recovered) AS recovered_invoices,
+       ROUND(100.0 * AVG(recovered), 1) AS recovered_pct
+FROM recovery
+GROUP BY payment_method, retry_policy
+ORDER BY payment_method, retry_policy`
+
 export const cases: CaseDef[] = [
   {
     id: 'case-signups-drop', topic: 'Metric drop', level: 2, title: 'Signups dropped this week', minutes: 15,
@@ -163,6 +218,49 @@ export const cases: CaseDef[] = [
     proof: {
       sql: "SELECT platform, MAX(CASE WHEN variant = 'treatment' THEN purchases * 1.0 / users END) - MAX(CASE WHEN variant = 'control' THEN purchases * 1.0 / users END) AS lift FROM ab_results GROUP BY 1 ORDER BY lift LIMIT 1",
       ok: rows => rows[0][0] === 'android' && (rows[0][1] as number) < -0.005,
+    },
+  },
+  {
+    id: 'case-subscription-retries', topic: 'Funnel analysis', level: 3, title: 'More retries, fewer renewals?', minutes: 18,
+    from: 'Billing Product Manager',
+    brief: 'The retry pilot ran more payment attempts after subscription invoices failed. Should we expand it? Use the fictional 14 December 2026, 00:00 UTC snapshot. Recovery means an invoice gets a successful retry in its first 48 hours; don’t count invoices that haven’t had the full 48 hours yet.',
+    tables: [
+      { name: 'failed_invoices', columns: ['invoice_id (one row per failed invoice)', 'retry_policy (current, pilot)', 'payment_method (saved_card, digital_wallet)', 'first_failed_at (UTC)'] },
+      { name: 'retry_attempts', columns: ['invoice_id', 'retry_number', 'attempted_at (UTC)', 'result (failed, succeeded)'] },
+    ],
+    seed: renewalRetrySeed,
+    causes: [
+      { id: 'volume', text: 'More retry attempts mean more invoices were recovered within 48 hours', why: 'An invoice can generate several retry attempts. The attempt count is not an invoice recovery count.' },
+      { id: 'wallet', text: 'Wallet invoices recover less often within 48 hours in the pilot, while saved cards are unchanged', why: 'Wallet recovery is 7/20 with the pilot and 12/20 with the current policy. Saved cards recover 12/20 under either policy.' },
+      { id: 'cards', text: 'Saved cards are the only affected payment method', why: 'The saved-card recovery rate is the same for both policies (12/20). The measured gap is in digital wallets.' },
+      { id: 'young', text: 'The gap disappears once we exclude invoices less than 48 hours old', why: 'Excluding those invoices gives a fair recovery window, but the gap still appears among eligible wallet invoices.' },
+    ],
+    cause: 'wallet',
+    recs: [
+      { id: 'hold', kind: 'best', text: 'Hold the wallet rollout. Check provider and failure-code mix, then compare policies on a fresh cohort with a full 48-hour window.', why: 'This protects the observed weak segment without assuming the retry policy caused the gap. Watch repeat attempts and delayed recovery before expanding.' },
+      { id: 'expand', kind: 'tempting', text: 'Expand the pilot to every payment method because the team made more attempts.', why: 'Attempt volume measures activity, not recovery. Expanding now risks more failed attempts for wallet invoices.' },
+      { id: 'hammer', kind: 'harmful', text: 'Retry every failed wallet payment more often until an attempt succeeds.', why: 'Unlimited repeats can annoy subscribers or add processing cost; the current data cannot tell you that more attempts caused recovery.' },
+    ],
+    debrief: {
+      cause: 'The pilot generated more retries but recovered 7/20 eligible wallet invoices within 48 hours versus 12/20 under the current policy. Saved cards were 12/20 for both. The wallet gap is a reason to hold expansion, not proof that the schedule caused it.',
+      queries: [
+        { label: 'Measure 48-hour recovery once per eligible invoice', sql: renewalRecoveryByMethod },
+        { label: 'Compare attempt volume with invoice count in the same 48-hour window', sql: `SELECT i.retry_policy, COUNT(*) AS retry_attempts,
+  COUNT(DISTINCT i.invoice_id) AS invoices
+FROM failed_invoices i JOIN retry_attempts a USING (invoice_id)
+WHERE datetime(i.first_failed_at, '+48 hours') <= '2026-12-14 00:00:00'
+  AND a.attempted_at > i.first_failed_at
+  AND a.attempted_at <= datetime(i.first_failed_at, '+48 hours')
+GROUP BY i.retry_policy ORDER BY i.retry_policy` },
+      ],
+      strong: '“The wallet pilot recovered 7/20 eligible invoices in 48 hours, versus 12/20 under the current policy. Hold wallet expansion and check provider mix and failure codes. Compare fresh cohorts with the same follow-up window, and monitor attempts per invoice and late recoveries.” Say invoices, not customers: the tables cannot de-duplicate subscribers or prove causation.',
+    },
+    proof: {
+      sql: renewalRecoveryByMethod,
+      ok: rows => JSON.stringify(rows) === JSON.stringify([
+        ['digital_wallet', 'current', 20, 12, 60], ['digital_wallet', 'pilot', 20, 7, 35],
+        ['saved_card', 'current', 20, 12, 60], ['saved_card', 'pilot', 20, 12, 60],
+      ]),
     },
   },
 ]

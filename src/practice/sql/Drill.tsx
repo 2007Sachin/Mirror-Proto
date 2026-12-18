@@ -1,5 +1,6 @@
 import PageSkeleton from '../../ui/PageSkeleton'
 import { Suspense, lazy, useEffect, useRef, useState, type KeyboardEvent } from 'react'
+import { joinLessonId } from './join/data'
 import { modules } from './curriculum'
 import { isConceptId } from './concepts/logic'
 import { scenes } from './scenes'
@@ -316,8 +317,10 @@ function SqlDrill({ item, onAttempt, onClose }: DrillProps) {
 }
 
 // Concept questions never need sql.js, so they get their own lazy component; hooks stay unconditional in each.
+const JoinDrill = lazy(() => import('./join/JoinDrill'))
 const ConceptDrill = lazy(() => import('./concepts/ConceptDrill'))
 export default function Drill(props: DrillProps) {
+  if (props.item.id === joinLessonId) return <Suspense fallback={<PageSkeleton label="Opening the JOIN exercise…" />}><JoinDrill {...props} /></Suspense>
   return isConceptId(props.item.id)
     ? <Suspense fallback={<PageSkeleton label="Loading the concept drill" />}><ConceptDrill {...props} /></Suspense>
     : <SqlDrill {...props} />

@@ -132,7 +132,8 @@
   outline-offset: 3px;
 }
 .iv.iv--coached .iv-bar button { white-space: nowrap; }
-.iv.iv--coached .iv-cbw--moment { flex-basis: 64px; }
+.iv.iv--coached .iv-cbw { flex: 0 0 auto; }
+.iv.iv--coached .iv-cb { min-width: 44px; padding-inline: .35rem; font-size: .75rem; }
 .iv.iv--coached .iv-cbw--moment .iv-cb { min-width: 64px; }
 .iv.iv--coached .iv-cap.is-on { overflow-wrap: anywhere; max-inline-size: 100%; }
 @media (max-width: 959.98px) {

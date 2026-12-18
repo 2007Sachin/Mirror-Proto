@@ -9,6 +9,12 @@ const poses = {
   speaking: '/nudge/speaking.webp',
 } as const
 
+const motion = {
+  ready: '/nudge/ready-motion.webp',
+  resting: undefined,
+  speaking: '/nudge/speaking-motion.webp',
+} as const
+
 type Props = {
   state: OrbState
   resting?: boolean
@@ -25,12 +31,16 @@ export default function PracticeCompanion({ state, resting = false, calmMotion =
 
   return (
     <div className="practice-companion" aria-hidden="true" data-state={resting ? 'resting' : state}
-      data-calm={calmMotion} style={{ '--nudge-lift': `${state === 'speaking' && !resting ? -level * 3 : 0}px` } as CSSProperties}>
+      data-calm={calmMotion} style={{ '--nudge-lift': `${state === 'speaking' && !resting ? -level * 1.5 : 0}px` } as CSSProperties}>
       <div className="practice-companion__body">
         {(Object.keys(poses) as (keyof typeof poses)[]).map(name => (
-          <img key={name} src={poses[name]} width={384} height={384} alt=""
-            draggable={false} data-active={feedbackPose === name} decoding="async"
-            onError={() => setFailed(true)} />
+          <picture key={name} data-active={feedbackPose === name}>
+            {!calmMotion && feedbackPose === name && motion[name] &&
+              <source media="(prefers-reduced-motion: no-preference)" srcSet={motion[name]} />}
+            <img src={poses[name]} width={384} height={384} alt=""
+              draggable={false} data-active={feedbackPose === name} decoding="async"
+              onError={() => setFailed(true)} />
+          </picture>
         ))}
       </div>
     </div>

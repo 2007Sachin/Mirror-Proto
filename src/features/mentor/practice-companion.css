@@ -7,10 +7,22 @@
   margin-block: 2px;
   pointer-events: none;
 }
+/* A stationary contact shadow ties all poses to the room's warm paper. */
+.practice-companion::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  bottom: 4.2%;
+  left: 17%;
+  width: 66%;
+  height: 8%;
+  background: radial-gradient(ellipse at center, #5c3b3850, #5c3b3818 50%, transparent 74%);
+}
 .practice-companion__body {
   position: absolute;
   inset: 0;
   transform-origin: 50% 87%;
+  filter: drop-shadow(0 2px 3px #4a2b3920);
 }
 .practice-companion img {
   position: absolute;

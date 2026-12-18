@@ -25,3 +25,25 @@
 .first-rep__takes summary{cursor:pointer;padding-block:5px;color:var(--p-ink,#221530)}
 .first-rep__takes div{margin:12px 0;line-height:1.45}
 .first-rep__takes p{margin-top:3px;color:var(--p-ink-2,#51415f);white-space:pre-wrap}
+
+
+/* The first-question preview is the same room surface as the live interview, not a mascot card. */
+.first-rep .first-rep__prompt-stage {
+  display: grid;
+  justify-items: center;
+  width: min(100%, 640px);
+  min-width: 0;
+  gap: clamp(7px, 1.5vw, 12px);
+  padding: clamp(14px, 3.4vw, 27px) clamp(12px, 4vw, 32px) 8px;
+  border-radius: clamp(16px, 2.5vw, 22px);
+}
+.first-rep .first-rep__prompt-stage .first-rep__kicker { color: var(--mirror-room-muted); }
+.first-rep .first-rep__prompt-stage h1 { font-size: clamp(1.35rem, 4.8vw, 2rem); }
+.first-rep .first-rep__prompt-stage .first-rep__question {
+  max-width: 47ch;
+  font-size: clamp(1rem, 2.7vw, 1.12rem);
+}
+.first-rep .first-rep__prompt-stage .practice-companion {
+  width: clamp(128px, 23dvh, 204px);
+  margin-block: 0;
+}

@@ -16,6 +16,17 @@ export async function analyticsLabsJourney(page, login) {
   const nudge = page.locator('.practice-companion[data-state="idle"] img[data-active="true"]')
   await nudge.waitFor()
   await page.waitForFunction(() => document.querySelector('.practice-companion img[data-active="true"]')?.naturalWidth === 384)
+  const stage = page.locator('.first-rep__prompt-stage.room-stage')
+  assert.equal(await stage.getByRole('heading', { name: 'Your first practice question' }).count(), 1)
+  assert.equal(await stage.locator('.practice-companion').count(), 1)
+  assert.match(await stage.evaluate(el => getComputedStyle(el).backgroundImage), /radial-gradient/)
+  for (const width of [320, 390, 1000]) {
+    await page.setViewportSize({ width, height: 844 })
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false)
+    const typeButton = await page.getByRole('button', { name: 'Type instead', exact: true }).boundingBox()
+    assert.ok(typeButton && typeButton.y + typeButton.height <= 844, 'first practice action should fit without scrolling')
+  }
+  await page.setViewportSize({ width: 390, height: 844 })
   if (process.env.MIRROR_NUDGE_SCREENSHOT) await page.screenshot({ path: process.env.MIRROR_NUDGE_SCREENSHOT, fullPage: true })
   assert.equal(await page.getByText('Open Funnel Detective', { exact: true }).count(), 0)
   assert.equal(await page.getByRole('navigation').count(), 0)

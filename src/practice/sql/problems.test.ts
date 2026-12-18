@@ -5,7 +5,7 @@ import { runQuery, sameResult, type QueryResult } from '../../pages/target/sqlEn
 import { createPracticeDb } from './db'
 import { problems } from './problems'
 import { levels, modules } from './curriculum'
-import { trackModule } from './index'
+import { joinLesson, trackModule } from './index'
 import { T } from './topics'
 
 // Topics added for the 300-question bank: modules exist, questions arrive with src/practice/sql/bank300.
@@ -35,7 +35,7 @@ describe('sql practice problems', () => {
     for (const t of have) expect(all, t).toContain(t)
     for (const t of all) if (!have.has(t)) expect(NEW_TOPICS, t).toContain(t)
     for (const [lvl, min] of [[1, 20], [2, 20], [3, 15]]) expect(problems.filter(p => p.level === lvl).length).toBeGreaterThanOrEqual(min)
-    expect(trackModule.items.filter(i => !i.id.startsWith('sql-c-'))).toHaveLength(problems.length) // concept items are checked in concepts/*.test.ts
+    expect(trackModule.items.filter(i => !i.id.startsWith('sql-c-') && i.id !== joinLesson.id)).toHaveLength(problems.length) // concept items are checked in concepts/*.test.ts
   })
 
   it('has at least 60 problems and ordered ones are deterministic', () => {

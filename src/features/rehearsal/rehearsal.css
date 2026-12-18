@@ -50,9 +50,18 @@
 .rehearsal .rehearsal__primary { background: var(--mirror-button, #573063); color: #fff; }
 .rehearsal .rehearsal__quiet { background: #f7eff9; color: var(--mirror-plum, #241437); }
 .rehearsal button:disabled { opacity: .6; cursor: wait; }
-.rehearsal :is(button, input, textarea):focus-visible { outline: 2px solid #8e44c3; outline-offset: 3px; }
+.rehearsal :is(button, input, textarea, summary):focus-visible { outline: 2px solid #8e44c3; outline-offset: 3px; }
 .rehearsal [role="alert"] { color: #883f49; }
 @media (max-width: 540px) {
   .rehearsal__steps li { display: grid; align-content: start; justify-items: start; }
   .rehearsal__takes, .rehearsal__fields { grid-template-columns: minmax(0, 1fr); }
 }
+
+.rehearsal__actions button { white-space: nowrap; }
+.rehearsal__question details { margin-top: .5rem; }
+.rehearsal__question summary { cursor: pointer; font-size: .875rem; font-weight: 620; }
+.rehearsal__question details p { margin-top: .25rem; }
+.rehearsal .rehearsal__card h3 { font-size: 1rem; line-height: 1.35; font-weight: 640; margin: 0; }
+.rehearsal__feedback blockquote { position: relative; border: 0; margin: .4rem 0 .4rem .6rem; padding: 0; }
+.rehearsal__feedback blockquote::before { content: '“' / ''; position: absolute; inset-inline-start: -.6rem; font-weight: 640; }
+.rehearsal__feedback blockquote::after { content: '”' / ''; }

@@ -61,7 +61,7 @@ export function feedbackFor(requirement: string, answer: string): { heading: str
 
   return step
     ? { heading: step.heading, detail: step.detail, excerpt }
-    : { heading: 'Make the reasoning explicit', detail: 'Add one sentence linking your action to the outcome. Explain why this approach made sense for this job requirement.', excerpt }
+    : { heading: 'Make the reasoning explicit', detail: 'Add one sentence linking your action to the outcome. Explain why you chose this approach.', excerpt }
 }
 
 export function compareAnswers(first: string, second: string): string {
@@ -83,7 +83,7 @@ export function compareAnswers(first: string, second: string): string {
   for (const [signal, label] of signals) {
     if (hasDetail(signal, first)) continue
     const added = sentences.find(sentence => hasDetail(signal, sentence.text))
-    if (added) return `The second take adds ${label}: "${added.text}"`
+    if (added) return `The second answer adds ${label}: "${added.text}"`
   }
-  return 'Look at both takes and check whether the second includes the detail suggested in the feedback.'
+  return 'Read both answers. Does the second include the detail from the feedback?'
 }

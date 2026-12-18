@@ -4,7 +4,7 @@ import { Container } from '../ui'
 import { SiteLink } from '../router'
 
 const details = [
-  { title: 'Practising before sign-up', text: 'The short text rehearsal sends your job requirement and answers to the language-model service for feedback. If you choose to save, a draft is available in this browser for up to 48 hours while you sign in. Your account stores the rehearsal after you choose Save to my account.' },
+  { title: 'Practising before sign-up', text: 'MIRROR sends the line you paste and your answers to its feedback service. If AI feedback is unavailable, the browser can give simpler guidance. If you choose to save, a draft is available in this browser for up to 48 hours while you sign in. Your account stores the rehearsal after you choose Save to my account.' },
   { title: 'Voice and transcripts', text: CLAIMS[0] },
   { title: 'Feedback', text: CLAIMS[4] },
   { title: 'Who can see your practice', text: CLAIMS[2] },

@@ -21,18 +21,18 @@ describe('marketing site inside the app', () => {
   it('keeps the privacy page public and supports back navigation', async () => {
     window.history.replaceState(null, '', '/')
     render(<App />)
-    await screen.findByRole('heading', { level: 1, name: /practise interviews for data and analytics/i })
+    await screen.findByRole('heading', { level: 1, name: /practise for your data analyst interview/i })
     fireEvent.click(screen.getByRole('link', { name: 'Privacy' }))
     expect(await screen.findByRole('heading', { level: 1, name: 'Privacy at MIRROR' })).toBeTruthy()
     expect(window.location.pathname).toBe('/legal/privacy')
     window.history.back()
-    expect(await screen.findByRole('heading', { level: 1, name: /practise interviews for data and analytics/i })).toBeTruthy()
+    expect(await screen.findByRole('heading', { level: 1, name: /practise for your data analyst interview/i })).toBeTruthy()
   })
 
   it('redirects old marketing bookmarks without showing the sign-in gate', async () => {
     window.history.replaceState(null, '', '/kind-words')
     render(<App />)
-    expect(await screen.findByRole('heading', { level: 1, name: /practise interviews for data and analytics/i })).toBeTruthy()
+    expect(await screen.findByRole('heading', { level: 1, name: /practise for your data analyst interview/i })).toBeTruthy()
     expect(window.location.pathname).toBe('/')
   })
 
@@ -42,8 +42,7 @@ describe('marketing site inside the app', () => {
   ])('opens the %s flow from the homepage', async (label, path, heading) => {
     window.history.replaceState(null, '', '/')
     render(<App />)
-    const nav = await screen.findByRole('navigation', { name: 'Main navigation' })
-    const link = [...nav.querySelectorAll('a')].find(a => a.textContent === label)!
+    const link = await screen.findByRole('link', { name: label, exact: true })
     fireEvent.click(link)
     expect(await screen.findByRole('heading', { level: 1, name: heading })).toBeTruthy()
     expect(window.location.pathname).toBe(path)

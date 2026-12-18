@@ -1,5 +1,5 @@
 import PageSkeleton from '../../ui/PageSkeleton'
-import { Suspense, lazy, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { Suspense, lazy, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { levels, modules, type SqlModule } from './curriculum'
 import { scenes } from './scenes'
 import { buildQueue, freeSections, loadPlaced, loadTab, minutesLeft, mockPresetId, moduleProgress, noteAttempt, savePlaced, saveTab, solvedSet, summarize, TABS, unsolvedIds, type RunResult, type Tab } from './pathLogic'
@@ -8,7 +8,7 @@ import { conceptTopics } from './concepts/items'
 import { mixedQueue, topicProgress, topicQueue } from './concepts/logic'
 import Diagnostic from './plan/Check'
 import { buildJourney } from './journey/journeyLogic'
-import JourneyMap from './journey/JourneyMap'
+import JourneyMap, { type ChapterBrowse } from './journey/JourneyMap'
 import type { JourneyNode } from './journey/types'
 import { problems } from './problems'
 import { concepts } from './concepts/data'
@@ -43,6 +43,7 @@ export default function Path({ mod, stats, days = [], loaded, onAttempt, renderD
   onBack(): void
 }) {
   const [tab, setTab] = useState<Tab>(loadTab)
+  const [browse, setBrowse] = useState<ChapterBrowse | null>(null)
   const [openId, setOpenId] = useState<string | null>(null)
   const [run, setRun] = useState<Run | null>(null)
   const [ended, setEnded] = useState<{ ids: string[]; res: Record<string, RunResult> } | null>(null)
@@ -88,6 +89,10 @@ export default function Path({ mod, stats, days = [], loaded, onAttempt, renderD
     setRun(null)
   }
 
+  const quick = ['sql-big-orders', 'sql-orders-by-status', 'sql-no-country'].filter(id => byId.has(id))
+  const nextQuick = quick.find(id => !solved.has(id)) ?? quick[0]
+  const quickItem = byId.get(nextQuick)
+
   // ---- running a drill ----
   if (run) {
     const item = run.queue[run.idx]
@@ -118,9 +123,14 @@ export default function Path({ mod, stats, days = [], loaded, onAttempt, renderD
     else if (n.kind === 'placement') setCheck(true)
   }
 
+  const backToJourney = () => {
+    setOpenId(null)
+    setCheck(false)
+    requestAnimationFrame(() => document.getElementById('sql-roadmap-heading')?.focus({ preventScroll: true }))
+  }
   return (
     <div className={`sp${mockLive && tab === 'mock' ? ' sp--exam' : ''}`}>
-      <button type="button" className="ml-btn ml-btn--quiet ml-btn--sm pr-back" onClick={m ? () => setOpenId(null) : check ? () => setCheck(false) : onBack}>{m ? 'Back' : check ? 'Back to the journey' : 'All tracks'}</button>
+      <button type="button" className="ml-btn ml-btn--quiet ml-btn--sm pr-back" onClick={m || check ? backToJourney : onBack}>{m ? 'Back' : check ? 'Back to the journey' : 'All tracks'}</button>
 
       <div className="sp-tabs" role="tablist" aria-label="SQL practice" onKeyDown={tabKey}>
         {TABS.map(t => (
@@ -137,7 +147,8 @@ export default function Path({ mod, stats, days = [], loaded, onAttempt, renderD
               onDone={() => { savePlaced(); setPlaced(true) }}
               onOpen={id => { setCheck(false); setOpenId(id) }}
             />
-          ) : <JourneyMap state={journey} onOpenNode={onNode} onContinue={() => journey.current && onNode(journey.current)} />)
+          ) : <JourneyMap state={journey} onOpenNode={onNode} onContinue={() => journey.current && onNode(journey.current)} browserState={browse} onBrowse={setBrowse}
+            quick={quickItem ? { title: quickItem.title, minutes: quickItem.minutes, onStart: () => startRun([nextQuick], { ret: true }) } : undefined} />)
           : tab === 'mock' ? (
             <Suspense fallback={<PageSkeleton label="Getting the mock test ready…" />}>
               <MockTest problems={problems} concepts={concepts} solved={solved} onAttempt={onAttempt} openModule={setOpenId} onLive={setMockLive} onBack={() => pick('journey')} initialPreset={preset}
@@ -210,6 +221,8 @@ function Free({ mod, mods, solved, loaded, conceptItems, ended, onAgain, open, s
 }
 
 function ModuleView({ m, solved, loaded, startRun }: { m: Mod; solved: Set<string>; loaded: boolean; startRun: StartRun }) {
+  const title = useRef<HTMLHeadingElement>(null)
+  useEffect(() => { title.current?.focus() }, [m.id])
   const Scene = m.sceneId ? scenes[m.sceneId] : undefined
   const { done } = moduleProgress(m, solved)
   const todo = unsolvedIds(m, solved)
@@ -218,7 +231,7 @@ function ModuleView({ m, solved, loaded, startRun }: { m: Mod; solved: Set<strin
   return (
     <article className="sp-mod">
       <nav aria-label="Breadcrumb" className="sp-crumbs"><span>SQL</span> / <span>{levels.find(l => l.id === m.level)?.title}</span> / <span aria-current="page">{m.title}</span></nav>
-      <header><h1>{m.title}</h1><p className="sp-lede">{m.blurb}</p></header>
+      <header><h1 ref={title} tabIndex={-1}>{m.title}</h1><p className="sp-lede">{m.blurb}</p></header>
       {story && m.scenario && <blockquote className="sp-brief"><b>The brief</b><p>{m.scenario}</p></blockquote>}
       {Scene && (
         <div className="ml-glass sp-scene">

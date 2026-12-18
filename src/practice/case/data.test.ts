@@ -12,7 +12,7 @@ describe('case simulators', () => {
   it('catalog: unique case- ids, topics and levels', () => {
     expect(new Set(cases.map(c => c.id)).size).toBe(cases.length)
     expect(cases.map(c => c.id)).toContain('case-subscription-retries')
-    cases.forEach(c => { expect(c.id.startsWith('case-')).toBe(true); expect(trackModule.topics).toContain(c.topic); expect([2, 3]).toContain(c.level) })
+    cases.forEach(c => { expect(c.id.startsWith('case-')).toBe(true); expect(trackModule.topics).toContain(c.topic); expect([1, 2, 3]).toContain(c.level) })
     expect(trackModule.topics.every(t => cases.some(c => c.topic === t))).toBe(true)
   })
 
@@ -54,6 +54,19 @@ describe('case simulators', () => {
     const attemptQuery = cases.find(c => c.id === 'case-subscription-retries')!.debrief.queries[1].sql
     const rollup = runQuery(db, attemptQuery)
     expect('rows' in rollup && rollup.rows).toEqual([['current', 80, 40], ['pilot', 101, 40]])
+  })
+
+  it('makes the recovery ladder beginner, intermediate and advanced, with a truthful worked exhibit', () => {
+    const ladder = ['case-trial-first-value', 'case-recovery-segments', 'case-subscription-retries']
+      .map(id => cases.find(c => c.id === id)!)
+    expect(ladder.map(c => c.level)).toEqual([1, 2, 3])
+    expect(ladder.map(c => Boolean(c.teaching?.analogy))).toEqual([true, false, false])
+    expect(ladder.map(c => Boolean(c.teaching?.exhibit))).toEqual([true, false, false])
+    for (const c of ladder) expect(c.teaching?.memo).toBeTruthy()
+    const exhibit = ladder[0].teaching!.exhibit!
+    expect(exhibit.map(x => [x.current, x.recent])).toEqual([[100, 100], [80, 80], [64, 40]])
+    const headline = runQuery(dbs['case-recovery-segments'], ladder[1].debrief.queries[0].sql)
+    expect('rows' in headline && headline.rows).toEqual([['existing', 100, 72], ['pilot', 100, 53]])
   })
 
   it('visible text avoids banned words', () => {

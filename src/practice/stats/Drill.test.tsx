@@ -66,3 +66,52 @@ it('explains the chosen mistake before a retry and records each passed/failed ta
   go('Back to practice')
   expect(onClose).toHaveBeenCalledTimes(1)
 })
+
+const recovery = (name: string) => trackModule.items.find(question => question.id === 'stats-recovery-' + name)!
+
+it('offers a different worked example before the beginner answer, then separates the result from the claim', () => {
+  const onAttempt = vi.fn()
+  render(<Drill item={recovery('denominator')} onAttempt={onAttempt} onClose={vi.fn()}/>)
+  expect(screen.getByText('Finance lead · Monday')).toBeTruthy()
+  expect(screen.getByText('2,400',{selector:'strong'})).toBeTruthy()
+  go('Decide')
+  go('See a worked example')
+  expect(screen.getByText(/14 ÷ 50 = 28%/)).toBeTruthy()
+  expect(screen.queryByText(/subscriptions recovered within seven days/)).toBeNull()
+  fireEvent.click(option(/37.5%/))
+  const note = screen.getByLabelText(/Which count belongs below/)
+  fireEvent.change(note,{target:{value:'Use 2400 subscriptions after a complete window.'}})
+  go('Check answer')
+  expect(screen.getByText('What the numbers support')).toBeTruthy()
+  expect(screen.getByText('What they don’t tell us')).toBeTruthy()
+  expect(screen.getByText(/cannot tell whether retries caused payment/)).toBeTruthy()
+  expect(screen.getByText('Your note (not graded)')).toBeTruthy()
+  expect(screen.getByText('Use 2400 subscriptions after a complete window.')).toBeTruthy()
+  expect(onAttempt).toHaveBeenCalledExactlyOnceWith({
+    itemId:'stats-recovery-denominator', track:'stats', topic:'Descriptive stats', level:1,
+    correct:true, hintsUsed:1, seconds:expect.any(Number),
+  })
+})
+
+it('contrasts two launch bounds visually and fades guidance to a single advanced nudge', () => {
+  const {unmount} = render(<Drill item={recovery('guardrail')} onAttempt={vi.fn()} onClose={vi.fn()}/>)
+  expect(screen.getByText('Recovery lift')).toBeTruthy()
+  expect(screen.getByText('Complaint increase')).toBeTruthy()
+  expect(screen.getByText(/Dotted: 1\.00-point minimum/)).toBeTruthy()
+  expect(screen.getByText(/Dotted: 0\.50-point maximum/)).toBeTruthy()
+  go('Decide')
+  go('Open the decision checklist')
+  expect(screen.getByText(/lower end of the recovery range/)).toBeTruthy()
+  expect(screen.getByText(/upper end of the complaint range/)).toBeTruthy()
+  unmount()
+
+  render(<Drill item={recovery('unit')} onAttempt={vi.fn()} onClose={vi.fn()}/>)
+  go('Decide')
+  go('Get one nudge')
+  expect(screen.getByText(/Which column could the schedule change/)).toBeTruthy()
+  expect(screen.queryByText(/upper end of the complaint range/)).toBeNull()
+  fireEvent.click(option(/Report recovery per assigned subscription/))
+  go('Check answer')
+  expect(screen.getByText(/attempt rate is not the randomized comparison/)).toBeTruthy()
+  expect(screen.queryByText('Your note (not graded)')).toBeNull()
+})

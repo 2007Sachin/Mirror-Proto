@@ -60,3 +60,14 @@
   .csd-schema summary { min-height: 30px; padding: 6px 0; }
   .csd-table-wrap { max-height: 112px; }
 }
+
+.csd-method { display: grid; gap: 6px; margin: 2px 0 5px; font-size: 13px; line-height: 1.45; }
+.csd-method dt { font-weight: 700; }
+.csd-method dd { margin: 0; color: var(--muted); }
+.csd-exhibit { width: 100%; max-width: 100%; border-collapse: collapse; font-size: 13px; }
+.csd-exhibit caption { text-align: left; font-weight: 700; padding-bottom: 5px; }
+.csd-exhibit th, .csd-exhibit td { padding: 6px; text-align: left; border-bottom: 1px solid var(--line); }
+.csd-exhibit td { width: 22%; font-variant-numeric: tabular-nums; }
+.csd-meter { display: block; margin-top: 3px; background: var(--soft); }
+.csd-meter span { display: block; background: var(--accent); height: 4px; border-radius: 2px; }
+.csd-memo { margin-top: 10px; }

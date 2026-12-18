@@ -54,6 +54,7 @@ describe('subscription recovery release', () => {
   it('adds one catalogued exercise per level with structured sample data and a hint', () => {
     expect(release.map(item => item.level)).toEqual([1, 2, 3])
     expect(trackModule.items.filter(item => item.id.startsWith('stats-recovery-')).map(item => item.id)).toEqual(release.map(item => item.id))
+    expect(release.map(item => statsBriefs[item.id].lesson?.helpSteps?.length ?? 0)).toEqual([3,3,0])
     for (const item of release) {
       const brief = statsBriefs[item.id]
       expect(brief.context).toContain('Fictional')
@@ -74,7 +75,7 @@ describe('subscription recovery release', () => {
     expect(recovery.ci[0]).toBeGreaterThan(.01)
     expect(complaints.ci[0]).toBeGreaterThan(.005)
     expect(statsBriefs[item.id].interval).toMatchObject({ lower:recovery.ci[0]*100, upper:recovery.ci[1]*100, threshold:1 })
-    expect(statsBriefs[item.id].table?.rows[1].at(-1)).toBe(complaints.ci.map(v => (v*100).toFixed(2)).join(' to '))
+    expect(statsBriefs[item.id].secondInterval).toMatchObject({ lower:complaints.ci[0]*100, upper:complaints.ci[1]*100, threshold:.5, limit:'maximum' })
     expect(item.options[item.best].text).toMatch(/^Hold the rollout/)
   })
   it('does not treat the per-attempt increase as causal subscription recovery', () => {

@@ -16,22 +16,24 @@ interface ContentPack {
 
 export const recoveryPack: ContentPack = {
   id: 'subscription-recovery-v1',
-  version: 1,
+  version: 2,
   label: 'Pack 01',
   title: 'Subscription retries & recovery',
   summary: 'More retry attempts can look like progress. Work out how many invoices actually recovered.',
   dataOrigin: 'Synthetic practice data',
   itemIds: [
-    'sql-subscription-failed-invoices', 'python-subscription-outcomes', 'stats-recovery-denominator',
-    'sql-subscription-method-recovery', 'python-subscription-replayed-retries', 'stats-recovery-guardrail',
+    'sql-subscription-failed-invoices', 'python-subscription-outcomes', 'stats-recovery-denominator', 'case-trial-first-value',
+    'sql-subscription-method-recovery', 'python-subscription-replayed-retries', 'stats-recovery-guardrail', 'case-recovery-segments',
     'sql-subscription-matured-cohorts', 'python-subscription-cohort-reconciliation', 'stats-recovery-unit', 'case-subscription-retries',
   ],
   notes: [
+    { heading: 'Read the decision before the numbers', explanation: 'Say who needs to decide what to do and what result would change their mind.' },
     { heading: 'Choose the unit first', explanation: 'A delivery is not a payment attempt, and an attempt is not an invoice.' },
     { heading: 'Give groups the same time', explanation: 'A 48-hour rate uses only invoices that have had the full window.' },
     { heading: 'Check tradeoffs before shipping', explanation: 'More recoveries are not a win if complaints cross the launch limit.' },
   ],
   sources: [
+    { label: 'IES guidance on examples and explanations', url: 'https://ies.ed.gov/ncee/wwc/PracticeGuide/1' },
     { label: 'Stripe webhook delivery', url: 'https://docs.stripe.com/webhooks#handle-duplicate-events' },
     { label: 'Microsoft experimentation guidance', url: 'https://learn.microsoft.com/en-us/xbox/playfab/live-service-management/game-configuration/experiments/experimentation-keys' },
   ],

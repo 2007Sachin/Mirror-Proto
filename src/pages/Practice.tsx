@@ -10,6 +10,7 @@ import { ArrowUpRight, BarChart3, Braces, BriefcaseBusiness, Database } from 'lu
 import Missions from '../practice/analytics/Missions'
 import TrackRoadmap, { type TrackBrowse } from '../practice/TrackRoadmap'
 import PracticeLibrary from '../practice/content/PracticeLibrary'
+import CoachedDrill from '../practice/content/CoachedDrill'
 import { firstLibraryView, type LibraryFilters } from '../practice/content/registry'
 import type { AttemptReport, ItemStat, PracticeItem, PracticeSummary, Track } from '../practice/types'
 
@@ -135,7 +136,7 @@ export default function Practice({ initialItemId = null, onInitialConsumed, onCh
           {saveFailed && <p className="pr-note" role="status">Your last answer could not be saved. It will not count toward Today yet.</p>}
           <DrillBoundary onBack={closeDrill}>
             <Suspense fallback={<PageSkeleton label={item.track === 'python' ? 'Getting the Python runtime ready…' : 'Opening the exercise…'} />}>
-              <Drill key={item.id} item={item} onAttempt={report => record(report)} onClose={closeDrill} />
+              <CoachedDrill key={item.id} Drill={Drill} item={item} onAttempt={record} onClose={closeDrill} />
             </Suspense>
           </DrillBoundary>
         </div>
@@ -204,7 +205,7 @@ export default function Practice({ initialItemId = null, onInitialConsumed, onCh
               return (
                 <DrillBoundary onBack={onClose}>
                   <Suspense fallback={<PageSkeleton label="Opening the exercise…" />}>
-                    <Drill key={it.id} item={it} onAttempt={onAttempt} onClose={onClose} />
+                    <CoachedDrill key={it.id} Drill={Drill} item={it} onAttempt={onAttempt} onClose={onClose} />
                   </Suspense>
                 </DrillBoundary>
               )

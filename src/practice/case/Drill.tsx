@@ -44,6 +44,7 @@ export default function Drill({ item, onAttempt, onClose }: DrillProps) {
   const [loadFailed, setLoadFailed] = useState(false)
   const [loadTry, setLoadTry] = useState(0)
   const [query, setQuery] = useState('')
+  const [showSql, setShowSql] = useState(() => !c?.teaching?.exhibit)
   const [result, setResult] = useState<QueryResult | null>(null)
   const [cause, setCause] = useState<string | null>(null)
   const [rec, setRec] = useState<string | null>(null)
@@ -93,6 +94,8 @@ export default function Drill({ item, onAttempt, onClose }: DrillProps) {
   const gotCause = cause === c.cause
   const gotRec = c.recs.find(r => r.id === rec)?.kind === 'best'
 
+  const teaching = c.teaching
+  const exhibit = teaching?.exhibit
   const bestCause = c.causes.find(o => o.id === c.cause)
   const bestRec = c.recs.find(o => o.kind === 'best')
   const chosenCause = c.causes.find(o => o.id === cause)
@@ -118,12 +121,37 @@ export default function Drill({ item, onAttempt, onClose }: DrillProps) {
               <summary>Tables and columns ({c.tables.length})</summary>
               {c.tables.map(t => <div className="csd-schema-table" key={t.name}><b>{t.name}</b><p>{t.columns.join(' · ')}</p></div>)}
             </details>
+            {teaching && <details className="csd-schema">
+              <summary>Frame → Inspect → Compare → Recommend</summary>
+              <dl className="csd-method">
+                <div><dt>Frame</dt><dd>{teaching.frame}</dd></div>
+                <div><dt>Inspect</dt><dd>{teaching.inspect}</dd></div>
+                <div><dt>Compare</dt><dd>{teaching.compare}</dd></div>
+                <div><dt>Recommend</dt><dd>{teaching.recommend}</dd></div>
+              </dl>
+            </details>}
             <details className="csd-schema" onToggle={e => { if (e.currentTarget.open) setHintSeen(true) }}>
-              <summary>Need a nudge?</summary>
-              <p className="csd-note">Pick one breakdown to check whether the headline number is hiding a change in a specific group. Compare that group with the rest before deciding.</p>
+              <summary>{teaching?.analogy ? 'Worked example and a nudge' : 'Need a nudge?'}</summary>
+              {teaching?.analogy && <p className="csd-text">{teaching.analogy}</p>}
+              <p className="csd-note">{teaching?.hint ?? 'Pick one breakdown to check whether the headline number is hiding a change in a specific group. Compare that group with the rest before deciding.'}</p>
             </details>
           </aside>
           <div className="csd-work">
+            {exhibit && <>
+              <table className="csd-exhibit">
+                <caption>Trial activity · people, not attempts</caption>
+                <thead><tr><th scope="col">Step</th><th scope="col">Earlier</th><th scope="col">Recent</th></tr></thead>
+                <tbody>{exhibit.map(row => <tr key={row.label}>
+                  <th scope="row">{row.label}</th>
+                  <td>{row.current}<span className="csd-meter" aria-hidden="true"><span style={{ width: `${row.current}%` }} /></span></td>
+                  <td>{row.recent}<span className="csd-meter" aria-hidden="true"><span style={{ width: `${row.recent}%` }} /></span></td>
+                </tr>)}</tbody>
+              </table>
+              <button type="button" className="csd-link" aria-expanded={showSql} onClick={() => setShowSql(n => !n)}>
+                {showSql ? 'Hide SQL editor' : 'Open SQL editor (optional)'}
+              </button>
+            </>}
+            {showSql && <div>
             <label className="csd-q" htmlFor="csd-query">SQL query</label>
             <textarea className="csd-editor" id="csd-query" spellCheck={false} autoCapitalize="off" autoCorrect="off" value={query}
               placeholder="SELECT ..." onChange={e => setQuery(e.target.value)} onKeyDown={onKey} />
@@ -137,9 +165,10 @@ export default function Drill({ item, onAttempt, onClose }: DrillProps) {
               <h3>Results</h3>
               {result ? <ResultTable result={result} /> : <p className="csd-note">Run a query to see results here.</p>}
             </div>
+            </div>}
           </div>
         </div>
-        <div className="csd-footer"><span className="csd-note">Your query and results stay here when you move ahead.</span><button className="ml-btn csd-primary" onClick={() => move(done ? 2 : 1)}>{done ? 'Return to debrief' : 'Continue to decide'}</button></div>
+        <div className="csd-footer"><span className="csd-note">{exhibit && !showSql ? 'Use the exhibit or SQL. Both lead to the same decision.' : 'Your query and results stay here when you move ahead.'}</span><button className="ml-btn csd-primary" onClick={() => move(done ? 2 : 1)}>{done ? 'Return to debrief' : 'Continue to decide'}</button></div>
       </section>}
 
       {step === 1 && <section className="csd-stage ml-glass" aria-labelledby="csd-step-heading">
@@ -154,8 +183,8 @@ export default function Drill({ item, onAttempt, onClose }: DrillProps) {
           </div>
           <details className="csd-schema">
             <summary>Add a one-line conclusion (optional)</summary>
-            <label className="csd-note" htmlFor="csd-note">Only you see this. It isn’t graded.</label>
-            <textarea id="csd-note" className="csd-note-box" rows={2} maxLength={240} value={note} onChange={e => setNote(e.target.value)} placeholder="The data points to… I recommend…" />
+            <label className="csd-note" htmlFor="csd-note">Private practice note. Not graded by AI or included in your score.</label>
+            <textarea id="csd-note" className="csd-note-box" rows={2} maxLength={240} value={note} onChange={e => setNote(e.target.value)} placeholder={teaching?.starter ?? "The data points to… I recommend…"} />
           </details>
           <div className="csd-footer"><button className="ml-btn ml-btn--quiet" onClick={() => move(0)}>Back to data</button><button className="ml-btn csd-primary" disabled={!cause || !rec} onClick={finish}>Finish the case</button></div>
         </>}
@@ -172,13 +201,14 @@ export default function Drill({ item, onAttempt, onClose }: DrillProps) {
             {!gotRec && <p className="csd-text"><b>Your pick:</b> {chosenRec?.why}</p>}
             <p className="csd-text"><b>Next action:</b> {bestRec?.text} {bestRec?.why}</p></div>
         </div>
+        {teaching && <div className="csd-finding csd-memo"><p className="csd-from">Model memo</p><p className="csd-text">{teaching.memo}</p></div>}
         <details className="csd-schema">
-          <summary>See the evidence queries and a strong answer</summary>
+          <summary>{teaching ? 'See the checks in SQL' : 'See the evidence queries and a strong answer'}</summary>
           {c.debrief.queries.map(q => <div key={q.label} className="csd-example">
             <h3>{q.label}</h3><pre className="csd-code" tabIndex={0}>{q.sql}</pre>
-            <button className="ml-btn ml-btn--quiet" onClick={() => { setQuery(q.sql); move(0); if (ready) void run(q.sql) }}>{ready ? 'Run this query' : 'Open query in editor'}</button>
+            <button className="ml-btn ml-btn--quiet" onClick={() => { setQuery(q.sql); setShowSql(true); move(0); if (ready) void run(q.sql) }}>{ready ? 'Run this query' : 'Open query in editor'}</button>
           </div>)}
-          <h3>What a strong answer says</h3><p className="csd-text">{c.debrief.strong}</p>
+          {!teaching && <><h3>What a strong answer says</h3><p className="csd-text">{c.debrief.strong}</p></>}
           {note.trim() && <><h3>Your conclusion</h3><p className="csd-text">{note}</p></>}
         </details>
         <div className="csd-footer"><button className="ml-btn ml-btn--quiet" onClick={() => move(0)}>Revisit SQL</button><button className="ml-btn csd-primary" onClick={onClose}>Back to cases</button></div>

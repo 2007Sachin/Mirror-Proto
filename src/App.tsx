@@ -877,6 +877,7 @@ useEffect(() => {
         else if (plan.second) setRep({ ...plan, second: { ...plan.second, answer } })
       } : undefined}
       onExit={leaveFirstRep}
+      calmMotion={calmMotion}
       onStart={speak => void launchInterview(plan.role, firstRepOpening(plan.mission), speak, undefined, true, 'coached', plan)}
     />
   }

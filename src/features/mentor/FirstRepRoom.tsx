@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Mic, Keyboard, ArrowLeft, RotateCcw, ArrowRight } from 'lucide-react'
-import { RoomOrb } from '../../components/InterviewRoom'
+import { ThinkingRoomOrb } from '../../components/ThinkingRoomOrb'
 import JoinLab from './join-lab/JoinLab'
 import AnalyticsLab from './analytics-labs/AnalyticsLab'
 import type { AnalyticsLabId } from './analytics-labs/case'
@@ -17,7 +17,7 @@ export type FirstRepReview = {
   comparison: { detail: string; matched: boolean } | null
 }
 
-export default function FirstRepRoom({ role, question, review, busy, error, onStart, onExit, onBack, onCorrect, transferCue, onTransfer, showJoinLab, analyticsLab, onRevenueCase }: {
+export default function FirstRepRoom({ role, question, review, busy, error, onStart, onExit, onBack, calmMotion, onCorrect, transferCue, onTransfer, showJoinLab, analyticsLab, onRevenueCase }: {
   role: string
   question: string
   review?: FirstRepReview
@@ -26,6 +26,7 @@ export default function FirstRepRoom({ role, question, review, busy, error, onSt
   onStart: (voice: boolean) => void
   onExit: () => void
   onBack?: () => void
+  calmMotion?: boolean
   onCorrect?: (answer: string, take: 'first' | 'second') => void
   transferCue?: string
   onTransfer?: () => void
@@ -60,7 +61,7 @@ export default function FirstRepRoom({ role, question, review, busy, error, onSt
         {onBack && !review && <button type="button" onClick={onBack} disabled={busy}><ArrowLeft size={16} aria-hidden="true" /> Edit setup</button>}
       </header>
       <main className="first-rep__main" aria-labelledby="first-rep-title">
-        <div className="first-rep__orb" aria-hidden="true"><RoomOrb state={busy ? 'thinking' : 'idle'} /></div>
+        <div className="first-rep__orb" aria-hidden="true"><ThinkingRoomOrb state={busy ? 'thinking' : 'idle'} calmMotion={calmMotion} /></div>
         <p className="first-rep__kicker">{transferCue ? 'Fresh case' : review?.comparison ? 'Second take' : retry ? 'First feedback' : 'First practice'} <span aria-hidden="true">·</span> {role}</p>
         <h1 id="first-rep-title" ref={title} tabIndex={-1}>{review?.comparison ? (review.comparison.matched ? 'Your second take added the missing detail' : 'Compare your two takes') : review?.cue.heading ?? (transferCue ? 'Try the same skill in a new case' : 'Your first practice question')}</h1>
         {!review && <><p className="first-rep__question">{question}</p><p className="first-rep__note">{transferCue ?? 'Answer once, get one thing to improve, then try the same question again.'}</p></>}

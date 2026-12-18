@@ -21,9 +21,13 @@ export class AudioPlayback {
   private gain: GainNode | null = null
   private queue: QueuedChunk[] = []
   private scheduledEndAt = 0
-  private activeSource: AudioBufferSourceNode | null = null
+  private sources = new Set<AudioBufferSourceNode>()
+  private analyser: AnalyserNode | null = null
+  private meterSamples = new Float32Array(512)
+  private meterFrame = 0
+  private lastMeterAt = 0
+  private lastLevel = 0
   private currentTurnId: string | null = null
-  private completionTimer: ReturnType<typeof setTimeout> | null = null
   private completedFired = true
   private cancelled = false
 
@@ -46,6 +50,12 @@ export class AudioPlayback {
       this.context = new AudioContext()
       this.gain = this.context.createGain()
       this.gain.connect(this.context.destination)
+      if (this.options.onLevel && typeof this.context.createAnalyser === 'function') {
+        this.analyser = this.context.createAnalyser()
+        this.analyser.fftSize = this.meterSamples.length
+        // A passive tap: the primary output graph and completion timing remain unchanged.
+        this.gain.connect(this.analyser)
+      }
     }
     return this.context
   }
@@ -53,6 +63,7 @@ export class AudioPlayback {
   /** Begin a new TTS turn. Resets completion tracking and cancellation flag. */
   startTurn(turnId: string): void {
     const context = this.ensureGraph()
+    this.stopSources()
     this.currentTurnId = turnId
     this.completedFired = false
     this.cancelled = false
@@ -80,42 +91,64 @@ export class AudioPlayback {
       const startAt = Math.max(context.currentTime, this.scheduledEndAt)
       this.scheduledEndAt = startAt + buffer.duration
       source.onended = () => {
-        if (this.activeSource === source) {
-          this.activeSource = null
-          this.options.onLevel?.(0)
-        }
+        this.sources.delete(source)
+        if (!this.sources.size) this.stopMeter()
         this.checkComplete(context)
       }
       source.start(startAt)
-      this.activeSource = source
-      this.options.onLevel?.(0.8)
+      this.sources.add(source)
+      if (!this.meterFrame && this.analyser) this.meterFrame = requestAnimationFrame(this.measureOutput)
     }
     this.checkComplete(context)
   }
 
   private checkComplete(context: AudioContext): void {
     if (this.completedFired || this.cancelled || this.queue.length > 0) return
-    if (this.activeSource !== null || this.scheduledEndAt > context.currentTime) return
+    if (this.sources.size > 0 || this.scheduledEndAt > context.currentTime) return
     this.completedFired = true
     const turnId = this.currentTurnId
     if (turnId) this.options.onComplete?.(turnId)
+  }
+
+  private measureOutput = (now: number): void => {
+    this.meterFrame = 0
+    if (!this.analyser || !this.sources.size) return
+    if (now - this.lastMeterAt >= 32) {
+      this.lastMeterAt = now
+      this.analyser.getFloatTimeDomainData(this.meterSamples)
+      let sum = 0
+      for (const sample of this.meterSamples) sum += sample * sample
+      const level = Math.min(1, Math.max(0, (Math.sqrt(sum / this.meterSamples.length) - .008) * 3.5))
+      if (level === 0 ? this.lastLevel > 0 : Math.abs(level - this.lastLevel) >= .018) {
+        this.lastLevel = level
+        this.options.onLevel?.(level)
+      }
+    }
+    if (this.sources.size) this.meterFrame = requestAnimationFrame(this.measureOutput)
+  }
+
+  private stopMeter(): void {
+    if (this.meterFrame) cancelAnimationFrame(this.meterFrame)
+    this.meterFrame = 0
+    this.lastMeterAt = 0
+    this.lastLevel = 0
+    this.options.onLevel?.(0)
+  }
+
+  private stopSources(): void {
+    for (const source of this.sources) {
+      source.onended = null
+      try { source.stop() } catch { /* already stopped */ }
+    }
+    this.sources.clear()
+    this.stopMeter()
   }
 
   /** Barge-in: stop playback, discard queued chunks. */
   cancel(): void {
     this.cancelled = true
     this.queue = []
-    if (this.completionTimer) {
-      clearTimeout(this.completionTimer)
-      this.completionTimer = null
-    }
-    try {
-      this.activeSource?.stop()
-    } catch {
-      /* already stopped */
-    }
-    this.activeSource = null
-    this.options.onLevel?.(0)
+    this.stopSources()
   }
 
   /** Flush, close the AudioContext, and release resources. */
@@ -125,6 +158,7 @@ export class AudioPlayback {
       void this.context.close().catch(() => undefined)
       this.context = null
       this.gain = null
+      this.analyser = null
     }
     this.currentTurnId = null
   }

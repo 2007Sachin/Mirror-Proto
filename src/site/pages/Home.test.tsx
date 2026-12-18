@@ -1,54 +1,46 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { afterEach, describe, expect, it } from 'vitest'
 import Home from './Home'
-import * as copy from '../copy/home'
+import { ROOM, SAMPLE_EVALUATION } from '../copy/home'
 
-beforeEach(() => {
-  window.matchMedia = (q: string) => ({ matches: true, media: q, addEventListener: () => {}, removeEventListener: () => {}, addListener: () => {}, removeListener: () => {}, dispatchEvent: () => false, onchange: null }) as MediaQueryList
-})
 afterEach(cleanup)
-
-describe('Home', () => {
-  it('renders one h1 and never skips a heading level', () => {
+describe('MIRROR website', () => {
+  it('has one clear heading and makes the first question easy to find', () => {
     const { container } = render(<Home />)
-    expect(container.querySelectorAll('h1')).toHaveLength(1)
-    const levels = [...container.querySelectorAll('main h1,main h2,main h3,main h4')].map(h => Number(h.tagName[1]))
-    expect(levels[0]).toBe(1)
-    levels.forEach((l, i) => { if (i) expect(l - levels[i - 1], `heading ${i}`).toBeLessThanOrEqual(1) })
+    expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1)
+    expect(screen.getByRole('heading', { name: 'Practise for your data analyst interview', level: 1 })).toBeTruthy()
+    const levels = [...container.querySelectorAll('main h1, main h2, main h3')].map(h => Number(h.tagName[1]))
+    levels.forEach((level, i) => { if (i) expect(level - levels[i - 1]).toBeLessThanOrEqual(1) })
+    const main = screen.getByRole('main')
+    expect(within(main).getByRole('link', { name: 'Try a question' }).getAttribute('href')).toBe('#try-question')
+    expect(screen.getByLabelText('Line from the job description')).toBeTruthy()
+    expect(container.textContent).not.toMatch(/job requirement|targeted prep|second take/i)
   })
 
-  it('labels every placeholder as a sample', () => {
-    const { container } = render(<Home />)
-    expect(container.textContent).toContain('Sample feedback')
-  })
-
-  it('shows the interview and feedback samples alongside the actual practice tools', () => {
+  it('shows the actual before-and-after mechanic and links to the practice library', () => {
     render(<Home />)
-    expect(screen.getByRole('list', { name: copy.ROOM.label })).toBeTruthy()
-    expect(screen.getByRole('heading', { name: 'What you said' })).toBeTruthy()
-    expect(screen.getByRole('heading', { name: 'Try this next' })).toBeTruthy()
-    expect(screen.getByRole('link', { name: 'See the interview room' }).getAttribute('href')).toBe('#interview-room')
-    expect(screen.getByLabelText('Typed rehearsal preview').textContent).toContain('First answer')
-    expect(screen.getByLabelText('Mock interview room preview')).toBeTruthy()
+    expect(screen.getByText('I joined sessions to orders.')).toBeTruthy()
+    expect(screen.getByText('Name a check you ran before trusting the number.')).toBeTruthy()
+    expect(screen.getByText(/I checked how many distinct sessions/)).toBeTruthy()
+    expect(screen.getByRole('link', { name: 'Open Practice' }).getAttribute('href')).toBe('/practice')
     expect(screen.getByText('SQL and Python')).toBeTruthy()
-    expect(screen.getByText('Story bank')).toBeTruthy()
-    expect(screen.queryByText(/kind words|warm introduction|request access/i)).toBeNull()
+    expect(screen.getByText('Stats and experiments')).toBeTruthy()
+    expect(screen.getByText('Case studies')).toBeTruthy()
   })
 
-  it('lets visitors explore the roadmap and interview feedback', () => {
+  it('offers a clearly labelled mock sample with only working controls', () => {
     render(<Home />)
-    fireEvent.click(screen.getByRole('button', { name: 'Prepare stories' }))
-    expect(screen.getByText(/Use situation, task, action and result/)).toBeTruthy()
-    fireEvent.click(screen.getByRole('button', { name: 'Feedback', pressed: false }))
+    expect(screen.getByRole('heading', { name: 'Sample mock interview' })).toBeTruthy()
+    expect(screen.getByRole('link', { name: 'See a sample interview' }).getAttribute('href')).toBe('#interview-room')
+    const controls = screen.getByRole('group', { name: 'Interview preview' })
+    expect(within(controls).getAllByRole('button')).toHaveLength(2)
+    expect(screen.getByRole('list', { name: ROOM.label })).toBeTruthy()
+    fireEvent.click(within(controls).getByRole('button', { name: 'Feedback', pressed: false }))
     expect(screen.getByText('One way to improve')).toBeTruthy()
-    fireEvent.click(screen.getByRole('button', { name: 'Transcript', pressed: false }))
-    expect(screen.getByRole('list', { name: copy.ROOM.label })).toBeTruthy()
+    fireEvent.click(within(controls).getByRole('button', { name: 'Transcript', pressed: false }))
+    expect(screen.getByRole('list', { name: ROOM.label })).toBeTruthy()
+    const answers = ROOM.script.filter(s => s.who === 'you').map(s => s.text).join('\n')
+    for (const e of SAMPLE_EVALUATION) expect(answers).toContain(e.quote)
   })
-
-  it('quotes in the sample evaluation are exact pieces of the sample answers, as the real check requires', () => {
-    const answers = copy.ROOM.script.filter(s => s.who === 'you').map(s => s.text).join('\n')
-    for (const e of copy.SAMPLE_EVALUATION) expect(answers).toContain(e.quote)
-  })
-
 })

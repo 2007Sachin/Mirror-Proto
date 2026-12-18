@@ -1,16 +1,10 @@
 export const HOME = {
-  title: ['Practise interviews for', 'data and analytics', 'roles'],
-  description: 'Have a data analyst interview coming up? Bring one line from the job description. Practise a question, get one concrete tip, and try your answer again.',
-  steps: [
-    { title: 'Bring one job requirement', detail: 'Paste a line from the job description to get a question for that role.' },
-    { title: 'Answer and try again', detail: 'Type an answer, get one specific suggestion, then give it a second take.' },
-    { title: 'Prepare for interview day', detail: 'Save both takes with the role and an optional date, then return to practise.' },
-  ],
-  feedback: 'Review how clearly you structured your answer, what details you gave, what you did, and what changed as a result.',
+  title: 'Practise for your data analyst interview',
+  description: 'Get a question based on the job you want. Type your answer, get one specific suggestion, then try again.',
   tools: [
-    { title: 'Targeted prep', detail: 'Use the job description and your experience to decide which rounds to practise.' },
-    { title: 'SQL and Python', detail: 'Work through hands-on exercises for technical interviews.' },
-    { title: 'Story bank', detail: 'Save examples from your work so you can find them when a question calls for one.' },
+    { title: 'SQL and Python', detail: 'Run a query or write a function, then check the output.' },
+    { title: 'Stats and experiments', detail: 'Read experiment results and decide whether a change is ready to ship.' },
+    { title: 'Case studies', detail: 'Investigate a metric change and recommend what to check next.' },
   ],
 }
 

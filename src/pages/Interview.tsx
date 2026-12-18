@@ -176,7 +176,7 @@ export default function Interview(p: InterviewProps) {
     : listening ? 'Microphone on'
     : mic && p.orb === 'speaking' ? 'MIRROR is speaking'
     : null
-  const chip = paused ? 'Paused' : holding ? 'Taking a moment' : thinking ? 'Preparing a follow-up' : p.orb === 'speaking' && speaking ? 'MIRROR is speaking' : muted ? 'Microphone muted' : speaking && p.orb === 'listening' ? 'Listening to you' : 'Your turn'
+  const chip = paused ? 'Paused' : holding ? 'Taking a moment' : thinking ? 'Preparing a follow-up' : p.orb === 'speaking' && speaking ? 'MIRROR is speaking' : muted ? 'Muted' : speaking && p.orb === 'listening' ? 'Listening to you' : 'Your turn'
   // Keep the question and transcript in view when the candidate asks for thinking time.
   const orbShown: OrbState = paused || holding || (muted && p.orb === 'listening') ? 'idle' : p.orb
   const level = paused || holding || muted ? 0 : Math.min(1, p.orb === 'speaking' ? voice.outputLevel : speaking ? voice.inputLevel : 0)

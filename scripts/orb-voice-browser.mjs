@@ -12,7 +12,6 @@ import { pathToFileURL } from 'node:url'
 import { build } from 'esbuild'
 import { createMemoryRepository } from '../server/repo/memory.ts'
 import { createVoiceGateway } from '../server/voice/gateway.ts'
-import { createMockTts } from '../server/voice/tts/mockTts.ts'
 import { makeEnv } from '../server/__tests__/helpers.ts'
 
 if (!process.env.PLAYWRIGHT_MODULE || !process.env.CHROMIUM_EXECUTABLE)
@@ -52,6 +51,18 @@ const stt = {startStream() {
     },
     async finalize(){finalized++; final?.(transcript);return transcript},abort(){closed=true},isClosed(){return closed}}
 }}
+// A quiet lead-in, modulated tone, then silence. This exercises the actual output meter
+// without a hosted provider, voice credentials, or a real person's recording.
+const tts = { async *synthesizeStream() {
+  for(let frame=0;frame<105;frame++){
+    const chunk=Buffer.alloc(640)
+    for(let i=0;i<320&&frame>=18&&frame<75;i++){
+      const t=(frame*320+i)/16000
+      chunk.writeInt16LE(Math.round((5000+3500*Math.sin(2*Math.PI*2.1*t))*Math.sin(2*Math.PI*240*t)),2*i)
+    }
+    yield chunk
+  }
+}}
 const source = `
 import React,{useState} from 'react'
 import {createRoot} from 'react-dom/client'
@@ -69,7 +80,7 @@ function App(){
     sessionId={id} onSubmit={()=>{throw Error('Unexpected typed answer')}}
     onSwitchToType={()=>voice.continueByTyping()} onSwitchToSpeak={()=>voice.start(id,isScreen?'mock':'coached')}
     onEnd={voice.stop} onContinueLater={voice.stop} onRetry={noop} coachMode={isScreen?'mock':'coached'}
-    screen={isScreen?{remainingSeconds:90,totalSeconds:90,onEnd:voice.stop}:undefined} calmMotion />
+    screen={isScreen?{remainingSeconds:90,totalSeconds:90,onEnd:voice.stop}:undefined} calmMotion={new URLSearchParams(location.search).has('calm')} />
 }
 createRoot(document.getElementById('root')).render(<App />)`
 const bundle = await build({stdin:{contents:source,resolveDir:process.cwd(),loader:'tsx'},bundle:true,
@@ -78,13 +89,13 @@ const bundle = await build({stdin:{contents:source,resolveDir:process.cwd(),load
 const assets = Object.fromEntries(bundle.outputFiles.map(f=>['/'+f.path.split('/').at(-1),f.contents]))
 const html = '<!doctype html><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="stylesheet" href="/orb-fixture.css"><div id="root"></div><script src="/orb-fixture.js"></script>'
 const http = createServer((req,res)=>{
-  if(req.url==='/'||req.url==='/?screen'){res.setHeader('Content-Type','text/html');res.end(html);return}
+  if(req.url==='/'||req.url==='/?screen'||req.url==='/?calm'){res.setHeader('Content-Type','text/html');res.end(html);return}
   if(assets[req.url]){res.setHeader('Content-Type',req.url.endsWith('.css')?'text/css':'text/javascript');res.end(assets[req.url]);return}
   res.writeHead(404);res.end()
 })
 const gateway=createVoiceGateway({env:makeEnv({voiceLocalOnly:true}),repoFor:()=>repo,
   auth:{fromContext:async()=>null,fromUpgrade:async req=>req.headers.cookie==='orb_fixture=local'?{id:user,email:null,accessToken:null}:null},
-  stt,tts:createMockTts({chunkCount:4}),provider:{generateFollowUp:async()=>second,generateReflection:async()=>{throw Error('unused')}}})
+  stt,tts,provider:{generateFollowUp:async()=>{await new Promise(r=>setTimeout(r,450));return second},generateReflection:async()=>{throw Error('unused')}}})
 gateway.attach(http)
 const runDir=await mkdtemp(join(tmpdir(),'mirror-orb-smoke-'))
 const pause=ms=>new Promise(r=>setTimeout(r,ms))
@@ -98,7 +109,7 @@ try{
     '--no-sandbox','--disable-dev-shm-usage','--disable-gpu','--no-proxy-server','--disable-background-networking','--autoplay-policy=no-user-gesture-required',
     '--use-fake-ui-for-media-stream','--use-fake-device-for-media-stream','--use-file-for-fake-audio-capture='+wav,
     '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1']})
-  const ctx=await browser.newContext({viewport:{width:390,height:844},permissions:['microphone'],reducedMotion:'reduce'})
+  const ctx=await browser.newContext({viewport:{width:390,height:844},permissions:['microphone'],reducedMotion:'no-preference'})
   await ctx.addCookies([{name:'orb_fixture',value:'local',url:origin}]);await ctx.route('**/*',r=>
     new URL(r.request().url()).origin===origin?r.continue():r.abort())
   const page=await ctx.newPage();page.setDefaultTimeout(10000)
@@ -114,6 +125,10 @@ try{
   await page.getByRole('heading',{name:first}).waitFor()
   assert.equal(commands.length,0,'no voice connection until the candidate starts it')
   await page.getByRole('button',{name:/^(Speak|Speak my answers)$/}).first().click()
+  const orb=page.locator('.thinking-room-orb')
+  await page.waitForFunction(()=>{const e=document.querySelector('.thinking-room-orb[data-look="speaking"]');return e&&Number(e.style.getPropertyValue('--orb-level'))>.12})
+  await page.waitForFunction(()=>{const e=document.querySelector('.thinking-room-orb[data-look="speaking"]');return e&&Number(e.style.getPropertyValue('--orb-level'))===0})
+  if(process.env.ORB_QA_SPEAKING) await orb.screenshot({path:process.env.ORB_QA_SPEAKING})
   await until(()=>quiet>=100,'did not observe 2 seconds of quiet PCM following non-silent input').catch(err=>{throw Error(err.message+'; capture='+JSON.stringify({received,sentPcm,voiced,quiet,events:events.map(e=>e.type),pageErrors}))})
   const q=events.find(e=>e.type==='question')
   assert.ok(q?.turnId)
@@ -148,6 +163,8 @@ try{
   await page.getByText('Microphone muted while you think',{exact:true}).waitFor()
   await until(()=>muteEvents().at(-1)===true,'hold did not send mute')
   assert.ok(await done.isDisabled())
+  assert.equal(await orb.getAttribute('data-look'),'rest')
+  assert.equal(await orb.evaluate(e=>e.style.getPropertyValue('--orb-level')),'0')
   assert.ok(await page.getByRole('heading',{name:first}).isVisible())
   assert.ok(await page.getByLabel('Live captions').getByText(transcript,{exact:false}).last().isVisible())
   assert.equal(await page.getByRole('alertdialog').count(),0)
@@ -173,6 +190,7 @@ try{
   await page.getByText('Microphone on',{exact:true}).waitFor()
 
   await page.getByRole('button',{name:/^(I[’']m done|Send answer)$/i}).first().click()
+  await page.locator('.thinking-room-orb[data-look="thinking"]').waitFor()
   await until(()=>events.some(e=>e.type==='turn_accepted'),'explicit finish did not accept the answer')
   await until(()=>events.some(e=>e.type==='question'&&e.payload.questionIndex===1),'no next question')
   const turns=await repo.getTurns(user,interview.id)
@@ -202,14 +220,25 @@ try{
   await screen.goto(origin+'/?screen')
   await screen.getByRole('button',{name:/^(Speak|Speak my answers)$/}).first().click()
   await screen.getByRole('button',{name:'Repeat question aloud'}).waitFor()
-  assert.ok(await screen.getByRole('button',{name:'Mute microphone'}).isVisible())
+  await screen.getByRole('button',{name:'Mute microphone',exact:true}).waitFor()
   assert.equal(await screen.getByRole('button',{name:'Give me a moment'}).count(),0)
   assert.equal(await screen.getByRole('button',{name:'Ask for a hint'}).count(),0)
   assert.equal(await screen.getByRole('button',{name:'Pause'}).count(),0)
   await screen.keyboard.press('k')
   assert.equal(await screen.getByRole('button',{name:'Resume speaking'}).count(),0)
+  assert.equal(await screen.locator('.thinking-room-orb').count(),0)
+  await screen.close()
+  const calm=await ctx.newPage()
+  await calm.emulateMedia({reducedMotion:'reduce'})
+  await calm.goto(origin)
+  const calmOrb=calm.locator('.thinking-room-orb')
+  assert.equal(await calmOrb.getAttribute('data-calm'),'true')
+  await calm.emulateMedia({reducedMotion:'no-preference'})
+  await calm.waitForFunction(()=>document.querySelector('.thinking-room-orb')?.dataset.calm==='false')
+  await calm.goto(origin+'/?calm')
+  assert.equal(await calmOrb.getAttribute('data-calm'),'true')
   assert.deepEqual(pageErrors,[])
-  console.log('ORB BROWSER PASS: 390px room, browser mic → '+received+' PCM frames → loopback gateway; '+heldMs+'ms recorded quiet with zero commits; on-demand hint + repeated question preserved the turn and captions; candidate hold sent zero PCM and needed explicit resume; manual mute survived hold; denied microphone fell back to the same question; screening stayed unpausable; explicit finish → exactly one persisted voice answer and question 2. Scripted STT, silent TTS; no hosted providers.')
+  console.log('ORB BROWSER PASS: 390px room, browser mic → '+received+' PCM frames → loopback gateway; '+heldMs+'ms recorded quiet with zero commits; on-demand hint + repeated question preserved the turn and captions; candidate hold sent zero PCM and needed explicit resume; manual mute survived hold; denied microphone fell back to the same question; screening stayed unpausable; explicit finish → exactly one persisted voice answer and question 2. Scripted STT, tone-and-silence TTS; output motion tracked real PCM and settled on silence, the orb rested on hold, both reduced-motion modes held, and screening kept its original orb. No hosted providers.')
 }finally{
   await browser?.close();gateway.close();await new Promise(r=>http.close(r));await rm(runDir,{recursive:true,force:true})
 }

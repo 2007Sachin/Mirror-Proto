@@ -40,7 +40,12 @@ describe('copy: screening call', () => {
   })
   it('the practice room is unchanged without the screen prop', () => {
     const practice = renderToStaticMarkup(<Interview {...interviewProps()} />)
-    for (const there of ['Chat and tips', 'Captions', 'Continue later', 'Question 1']) expect(practice).toContain(there)
+    expect(practice).not.toContain('Chat and tips')
+    for (const there of ['Continue later', 'Question 1', 'room-orb']) expect(practice).toContain(there)
+    const voicePractice = renderToStaticMarkup(<Interview {...interviewProps({
+      coachMode: 'coached', voice: { ...voice, active: true, voiceState: 'listening', orbState: 'listening' }, orb: 'listening',
+    })} />)
+    for (const there of ['Captions', 'thinking-room-orb']) expect(voicePractice).toContain(there)
   })
   it('the debrief passes the scan and shows only the learner own words', () => {
     const html = renderToStaticMarkup(<ScreenDebrief turns={turns} skills={[]} onReplay={noop} onDone={noop} />)

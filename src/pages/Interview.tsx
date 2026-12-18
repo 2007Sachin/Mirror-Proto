@@ -3,6 +3,7 @@ import '../landing.css'
 import './interview.css'
 import type { OrbState } from '../components/LiveOrb'
 import { RoomOrb } from '../components/InterviewRoom'
+import { ThinkingRoomOrb } from '../components/ThinkingRoomOrb'
 import { countWords } from '../lib/analyse'
 import type { VoiceCoachMode } from '../voice/protocol'
 import type { VoiceSessionApi } from '../voice/useVoiceSession'
@@ -357,8 +358,16 @@ export default function Interview(p: InterviewProps) {
         )}
 
         <main className="iv-center room-stage">
-          <RoomOrb state={orbShown} inputLevel={voice.active ? voice.inputLevel : undefined} outputLevel={voice.active ? voice.outputLevel : undefined} />
-          <div className="iv-wave" data-state={muted ? 'idle' : orbShown} aria-hidden="true"><i /><i /><i /><i /><i /><i /><i /></div>
+          {coached ? <ThinkingRoomOrb
+            state={paused || holding ? 'idle' : thinking ? 'thinking'
+              : voice.active && (orbShown === 'speaking' || orbShown === 'listening') ? orbShown : 'idle'}
+            inputLevel={mic && !muted && !holding && !paused ? voice.inputLevel : 0}
+            outputLevel={mic && !holding && !paused ? voice.outputLevel : 0}
+            calmMotion={p.calmMotion}
+          /> : <>
+            <RoomOrb state={orbShown} inputLevel={voice.active ? voice.inputLevel : undefined} outputLevel={voice.active ? voice.outputLevel : undefined} />
+            <div className="iv-wave" data-state={muted ? 'idle' : orbShown} aria-hidden="true"><i /><i /><i /><i /><i /><i /><i /></div>
+          </>}
           <p className="iv-chip" data-state={thinking ? 'thinking' : muted ? 'muted' : p.orb}><i aria-hidden="true" />{chip}</p>
 
           {lead && <p className="iv-lead">{leadWords.map((w, i) => <span key={i} className={i < shown ? 'is-in' : ''}>{w} </span>)}</p>}

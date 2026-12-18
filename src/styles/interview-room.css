@@ -120,3 +120,15 @@
 .iv.reduce-motion :is(.iv-ripples i, .iv-wave i, .iv-breathe i, .iv-breathe b, .iv-chip i, .iv-panel) { animation: none; }
 .iv.reduce-motion .iv-breathe b:first-child { opacity: 1; }
 .iv.reduce-motion .iv-breathe b:last-child { display: none; }
+
+/* Visual-only backport: retain main's panels, toolbar behavior and screening room. */
+.mirror-landing.iv.iv--visual-polish { min-height: 100svh; }
+.iv.iv--visual-polish .iv-stage { min-height: calc(100svh - 32px); }
+.iv.iv--visual-polish :is(.iv-timer, .iv-pause-time) { font-variant-numeric: tabular-nums slashed-zero; }
+.iv.iv--visual-polish .iv-bar .iv-cbw { flex: 0 0 auto; }
+.iv.iv--visual-polish .iv-bar button { white-space: nowrap; }
+.iv.iv--visual-polish :is(.iv-bar button, textarea):focus-visible {
+  outline: 2px solid var(--mirror-action);
+  outline-offset: 3px;
+}
+.iv.iv--visual-polish .iv-cap.is-on { overflow-wrap: anywhere; max-inline-size: 100%; }

@@ -56,3 +56,5 @@
   .rehearsal__steps li { display: grid; align-content: start; justify-items: start; }
   .rehearsal__takes, .rehearsal__fields { grid-template-columns: minmax(0, 1fr); }
 }
+
+.rehearsal__feedback blockquote q { hanging-punctuation: first last; }

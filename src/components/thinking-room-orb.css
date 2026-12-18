@@ -1,0 +1,44 @@
+.thinking-room-orb { isolation: isolate; }
+.thinking-room-orb__layer, .thinking-room-orb__light {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity .42s cubic-bezier(.22, 1, .36, 1);
+}
+.thinking-room-orb__layer svg { display: block; width: 100%; height: 100%; overflow: visible; }
+.thinking-room-orb__rest { color: #67436f; }
+.thinking-room-orb__thinking { color: #56315e; }
+.thinking-room-orb__speaking { color: #895045; }
+.thinking-room-orb__light {
+  inset: 12%;
+  border-radius: 50%;
+  background: radial-gradient(ellipse, #edbb9b72 0%, #e3b18b00 72%);
+}
+.thinking-room-orb:is([data-look="rest"], [data-look="listening"]) .thinking-room-orb__rest,
+.thinking-room-orb[data-look="thinking"] .thinking-room-orb__thinking,
+.thinking-room-orb[data-look="speaking"] .thinking-room-orb__speaking { opacity: 1; }
+.thinking-room-orb[data-look="listening"] .thinking-room-orb__rest {
+  transform: scale(calc(1 + .032 * var(--orb-level, 0)));
+  transition: opacity .42s cubic-bezier(.22, 1, .36, 1), transform .16s ease-out;
+}
+.thinking-room-orb__speaking {
+  /* Smooth discrete meter samples instead of snapping between them. */
+  transform: scale(calc(1 + .135 * var(--orb-level, 0)), calc(1 - .075 * var(--orb-level, 0)));
+  transition: opacity .42s cubic-bezier(.22, 1, .36, 1), transform .16s ease-out;
+}
+.thinking-room-orb[data-look="speaking"] .thinking-room-orb__light {
+  opacity: calc(.21 + .55 * var(--orb-level, 0));
+  transition: opacity .16s ease-out;
+}
+.thinking-room-orb[data-calm="true"] :is(.thinking-room-orb__layer, .thinking-room-orb__light) {
+  transition: none;
+  transform: none;
+}
+.thinking-room-orb[data-calm="true"] .thinking-room-orb__light { display: none; }
+@media (prefers-reduced-motion: reduce) {
+  .thinking-room-orb :is(.thinking-room-orb__layer, .thinking-room-orb__light) {
+    transition: none;
+    transform: none;
+  }
+}

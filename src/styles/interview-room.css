@@ -120,3 +120,25 @@
 .iv.reduce-motion :is(.iv-ripples i, .iv-wave i, .iv-breathe i, .iv-breathe b, .iv-chip i, .iv-panel) { animation: none; }
 .iv.reduce-motion .iv-breathe b:first-child { opacity: 1; }
 .iv.reduce-motion .iv-breathe b:last-child { display: none; }
+
+/* Coached practice is a real flow, not a pinned desktop toolbar squeezed onto a phone. */
+.mirror-landing.iv--coached { min-height: 100svh; }
+.iv.iv--coached .iv-stage { min-height: calc(100svh - 32px); }
+.iv.iv--coached .iv-bar { justify-content: center; }
+.iv.iv--coached .iv-bar-g--end { border-top: 0; padding-top: 0; }
+.iv.iv--coached :is(.iv-timer, .iv-pause-time) { font-variant-numeric: tabular-nums slashed-zero; }
+.iv.iv--coached :is(.iv-bar button, .iv-plain-answer textarea):focus-visible {
+  outline: 2px solid var(--mirror-action);
+  outline-offset: 3px;
+}
+.iv.iv--coached .iv-bar button { white-space: nowrap; }
+.iv.iv--coached .iv-cbw--moment { flex-basis: 64px; }
+.iv.iv--coached .iv-cbw--moment .iv-cb { min-width: 64px; }
+.iv.iv--coached .iv-cap.is-on { overflow-wrap: anywhere; max-inline-size: 100%; }
+@media (max-width: 959.98px) {
+  .mirror-landing.iv.iv--coached { padding: 10px clamp(8px, 3vw, 16px); }
+  .iv.iv--coached .iv-stage { min-height: calc(100svh - 20px); padding-bottom: max(10px, env(safe-area-inset-bottom)); }
+  .iv.iv--coached .iv-center { flex: 1 0 auto; overflow: visible; }
+  .iv.iv--coached .iv-bar-g { flex-wrap: wrap; row-gap: 5px; }
+  .iv.iv--coached .iv-bar-g--end > button { padding-inline: .7rem; }
+}

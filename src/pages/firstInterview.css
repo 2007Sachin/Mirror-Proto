@@ -1,5 +1,5 @@
-.practice-setup { min-height: 100vh; background: #fbfaf9; color: #171615; font-family: var(--p-sans, system-ui, sans-serif); }
-.practice-setup__header { height: 68px; display: flex; align-items: center; justify-content: space-between; padding: 0 clamp(20px, 5vw, 64px); border-bottom: 1px solid #ece9e6; }
+.practice-setup { min-height: 100svh; background: #fbfaf9; color: #171615; font-family: var(--p-sans, system-ui, sans-serif); }
+.practice-setup__header { height: 68px; display: flex; align-items: center; justify-content: space-between; padding: 0 clamp(20px, 5vw, 64px);  }
 .practice-setup__brand, .practice-setup__back { background: none; border: 0; color: inherit; font: inherit; cursor: pointer; }
 .practice-setup__brand { font-size: 14px; font-weight: 600; letter-spacing: .14em; }
 .practice-setup__back { padding: 10px 14px; border-radius: 999px; }
@@ -12,12 +12,12 @@
 .practice-setup legend { margin-bottom: 12px; font-size: 16px; font-weight: 600; }
 .practice-setup__choices { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; }
 .practice-setup__choices label { min-height: 48px; display: flex; align-items: center; gap: 10px; padding: 10px 13px; border: 1px solid #dfdcd8; border-radius: 11px; background: rgba(255,255,255,.75); cursor: pointer; font-size: 14px; }
-.practice-setup__choices label.is-selected { border-color: #8d4db2; box-shadow: 0 0 0 1px #8d4db2; background: #fbf6ff; }
-.practice-setup__choices input { accent-color: #75409a; width: 16px; height: 16px; margin: 0; }
+.practice-setup__choices label.is-selected { border-color: #9866a3; box-shadow: 0 0 0 1px #9866a3; background: #f5edf7; }
+.practice-setup__choices input { accent-color: #75409a; width: 16px; height: 16px; margin: 0; flex: none; }
 .practice-setup__custom { display: grid; gap: 7px; margin-top: 12px; color: #4f4c49; font-size: 13px; }
 .practice-setup__custom input { min-height: 44px; padding: 10px 12px; border: 1px solid #d6d2ce; border-radius: 9px; background: #fff; color: #171615; font: inherit; }
 .practice-setup__actions { display: flex; align-items: center; gap: 16px; margin-top: 8px; }
-.practice-setup__primary { min-height: 46px; padding: 0 22px; border: 0; border-radius: 999px; background: #171615; color: #fff; font: inherit; font-weight: 600; cursor: pointer; }
+.practice-setup__primary { min-height: 46px; padding: 0 22px; border: 0; border-radius: 999px; background: var(--mirror-action, #573063); color: #fff; font: inherit; font-weight: 600; cursor: pointer; }
 .practice-setup__primary:disabled, .practice-setup__skip:disabled { opacity: .55; cursor: wait; }
 .practice-setup__skip { min-height: 44px; padding: 0 12px; border: 0; background: none; color: #504c48; font: inherit; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
 .practice-setup__note { margin: 20px 0 0; color: #706c68; font-size: 13px; line-height: 1.5; }
@@ -25,3 +25,7 @@
 .practice-setup button:focus-visible, .practice-setup input:focus-visible { outline: 2px solid #8e44c3; outline-offset: 3px; }
 @media (max-width: 520px) { .practice-setup__main { margin-top: 36px; } .practice-setup__choices { grid-template-columns: 1fr; gap: 8px; } .practice-setup fieldset { margin-bottom: 24px; } .practice-setup__actions { align-items: stretch; flex-direction: column; gap: 7px; } .practice-setup__primary { width: 100%; } }
 @media (prefers-color-scheme: dark) { .practice-setup { background: #111; color: #f5f3f1; } .practice-setup__header { border-color: #343230; } .practice-setup__intro, .practice-setup__eyebrow, .practice-setup__note { color: #b4b0ac; } .practice-setup__choices label, .practice-setup__custom input { color: #f5f3f1; border-color: #484440; background: #1b1a19; } .practice-setup__choices label.is-selected { background: #2b2032; border-color: #c392e3; } .practice-setup__back:hover { background: #242220; } .practice-setup__primary { background: #f5f3f1; color: #111; } .practice-setup__skip { color: #ddd8d4; } }
+
+.practice-setup__actions button{white-space:nowrap}
+.practice-setup__choices label:has(input:focus-visible){outline:2px solid #75409a;outline-offset:3px}
+.practice-setup__choices label:has(input:focus-visible) input{outline-offset:1px}

@@ -1,5 +1,6 @@
 import type { Database } from 'sql.js'
 import { loadSql } from '../../pages/target/sqlEngine'
+import { subscriptionSeed, subscriptionTables } from './subscriptionPack'
 import { schemaTables, seedSql } from '../../pages/target/sqlProblems'
 
 // Own practice database: the target round's customers/orders seed (untouched) plus users and events.
@@ -232,7 +233,7 @@ export const companyTables = [
   { name: 'bookings', columns: ['id', 'room', 'guest', 'start_date', 'end_date'] },
 ]
 
-practiceTables.push(...companyTables)
+practiceTables.push(...companyTables, ...subscriptionTables)
 
 export async function createPracticeDb(locate?: () => string): Promise<Database> {
   const SQL = await loadSql(locate)
@@ -241,5 +242,6 @@ export async function createPracticeDb(locate?: () => string): Promise<Database>
   db.run(extraSeed())
   db.run(moreSeed)
   db.run(companySeed)
+  db.run(subscriptionSeed)
   return db
 }

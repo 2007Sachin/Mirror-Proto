@@ -1,0 +1,24 @@
+.pkl-head { display: grid; gap: 5px; }
+.pkl-head > button { justify-self: start; min-height: 44px; gap: 5px; }
+.practice .pkl h1 { font-size: clamp(24px,3vw,40px); }
+.pkl p { margin: 0; color: var(--muted); font-size: 13px; line-height: 1.45; text-wrap: pretty; }
+.pkl-filters, .pkl-pack { display: grid; gap: 7px; padding: 8px; border: 1px solid var(--line); border-radius: 12px; background: var(--p-surface, #fff); }
+.pkl-pills { display: flex; gap: 4px; flex-wrap: wrap; }
+.pkl-pills button { min-height: 44px; padding: 0 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--p-bg, #fff); color: var(--ink); font: inherit; font-size: 13px; font-weight: 650; cursor: pointer; }
+.pkl-pills button[aria-pressed="true"] { background: var(--p-btn, var(--accent)); color: #fff; }
+.pkl-fields { display: flex; gap: 7px; flex-wrap: wrap; }
+.pkl-fields label { display: grid; gap: 3px; font-size: 12px; font-weight: 650; }
+.pkl-fields :is(select,input) { min-height: 44px; min-width: 0; max-width: 100%; border: 1px solid var(--line); border-radius: 8px; padding: 0 7px; background: var(--p-bg, #fff); color: var(--ink); font: inherit; font-size: 14px; }
+.pkl-fields :is(select,input):focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.pkl-pack .pkl-tag { font-size: 11px; text-transform: uppercase; letter-spacing: .045em; }
+.pkl-pack h2 { margin: 2px 0 3px; font-size: 19px; }
+.pkl-pack summary { min-height: 44px; padding: 10px 0; font-size: 13px; font-weight: 650; cursor: pointer; }
+.pkl-pack ul { margin-top: 0; padding-inline-start: 18px; font-size: 13px; }
+.pkl-pack a { color: var(--accent); text-decoration: underline; }
+.pkl-empty { padding: 8px 0; }
+.pkl-entry { align-items: center; gap: 8px; padding: 9px 12px; display: flex; justify-content: space-between; border: 1px solid var(--line); border-radius: 12px; background: var(--p-surface, #fff); }
+.pkl-entry h2 { font-size: 16px; }
+.pkl-entry p { margin: 3px 0 0; color: var(--muted); font-size: 12px; }
+.pkl-entry .ml-btn { min-height: 44px; white-space: nowrap; }
+@media (max-width: 575px) { .pkl { gap: 7px; } .pkl-levels button { flex: 1 1 0; padding: 0 3px; font-size: 12px; } .pkl-entry { flex-wrap: wrap; } }
+.pkl .jrn-topics__head p { display: block; }

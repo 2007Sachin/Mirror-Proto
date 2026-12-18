@@ -20,6 +20,7 @@ export interface SqlProblem {
 }
 
 import { T } from './topics'
+import { subscriptionProblems } from './subscriptionPack'
 import { moreProblems } from './more'
 import * as bankBeginner from './bank/beginner'
 import * as bankPro from './bank/pro'
@@ -102,4 +103,4 @@ const base: SqlProblem[] = [
 
 // The question bank (./bank/*) rewrites existing problems with a structured brief (enrich, keyed by id) and adds new ones (added).
 const enrich: Record<string, Partial<SqlProblem>> = { ...bankBeginner.enrich, ...bankPro.enrich, ...bankAdvanced.enrich }
-export const problems: SqlProblem[] = [...base, ...moreProblems, ...bankBeginner.added, ...bankPro.added, ...bankAdvanced.added, ...x1.added300, ...x2.added300, ...x3.added300, ...x4.added300].map(p => (enrich[p.id] ? { ...p, ...enrich[p.id] } : p))
+export const problems: SqlProblem[] = [...base, ...moreProblems, ...bankBeginner.added, ...bankPro.added, ...bankAdvanced.added, ...x1.added300, ...x2.added300, ...x3.added300, ...x4.added300, ...subscriptionProblems].map(p => (enrich[p.id] ? { ...p, ...enrich[p.id] } : p))

@@ -3,12 +3,15 @@ import PageSkeleton from '../ui/PageSkeleton'
 import '../landing.css'
 import './practice.css'
 import { api } from '../lib/api'
-import { findItem, moduleFor, tracks } from '../practice/tracks'
+import { catalog, findItem, moduleFor, tracks } from '../practice/tracks'
 import Path from '../practice/sql/Path'
 import YourRecord from '../practice/YourRecord'
 import { ArrowUpRight, BarChart3, Braces, BriefcaseBusiness, Database } from 'lucide-react'
 import Missions from '../practice/analytics/Missions'
 import TrackRoadmap, { type TrackBrowse } from '../practice/TrackRoadmap'
+import PracticeLibrary from '../practice/content/PracticeLibrary'
+import CoachedDrill from '../practice/content/CoachedDrill'
+import { firstLibraryView, type LibraryFilters } from '../practice/content/registry'
 import type { AttemptReport, ItemStat, PracticeItem, PracticeSummary, Track } from '../practice/types'
 
 const tracksUI = {
@@ -46,6 +49,10 @@ export default function Practice({ initialItemId = null, onInitialConsumed, onCh
   const [summaryFailed, setSummaryFailed] = useState(false)
   const [track, setTrack] = useState<Track | null>(() => (initialItemId ? findItem(initialItemId)?.track ?? null : null))
   const [item, setItem] = useState<PracticeItem | null>(() => (initialItemId ? findItem(initialItemId) ?? null : null))
+  const [libraryOpen, setLibraryOpen] = useState(false)
+  const [libraryFilters, setLibraryFilters] = useState<LibraryFilters>(firstLibraryView)
+  const libraryButton = useRef<HTMLButtonElement>(null)
+  const restoreLibraryFocus = useRef(false)
   const [browse, setBrowse] = useState<TrackBrowse | null>(null)
   const [missionsOpen, setMissionsOpen] = useState(false)
   const trackLinks = useRef(new Map<Track, HTMLButtonElement>())
@@ -81,6 +88,13 @@ export default function Practice({ initialItemId = null, onInitialConsumed, onCh
     }
   }, [track, summary, summaryFailed])
 
+  useEffect(() => {
+    if (!libraryOpen && restoreLibraryFocus.current) {
+      libraryButton.current?.focus({ preventScroll: true })
+      restoreLibraryFocus.current = false
+    }
+  }, [libraryOpen])
+
   // Open the item Today pointed at, once.
   useEffect(() => {
     if (!initialItemId) return
@@ -104,7 +118,7 @@ export default function Practice({ initialItemId = null, onInitialConsumed, onCh
   const mod = track ? moduleFor(track) : null
   const toTop = () => { if (typeof window.scrollTo === 'function') window.scrollTo({ top: 0, behavior: 'instant' }) }
   const openDrill = (next: PracticeItem) => { setItem(next); toTop() }
-  const closeDrill = () => { setItem(null); toTop() }
+  const closeDrill = () => { setItem(null); if (libraryOpen) setTrack(null); toTop() }
   const closeTrack = () => { restoreTrackFocus.current = track; setTrack(null); toTop() }
 
   if (missionsOpen) return (
@@ -122,13 +136,19 @@ export default function Practice({ initialItemId = null, onInitialConsumed, onCh
           {saveFailed && <p className="pr-note" role="status">Your last answer could not be saved. It will not count toward Today yet.</p>}
           <DrillBoundary onBack={closeDrill}>
             <Suspense fallback={<PageSkeleton label={item.track === 'python' ? 'Getting the Python runtime ready…' : 'Opening the exercise…'} />}>
-              <Drill key={item.id} item={item} onAttempt={report => record(report)} onClose={closeDrill} />
+              <CoachedDrill key={item.id} Drill={Drill} item={item} onAttempt={record} onClose={closeDrill} />
             </Suspense>
           </DrillBoundary>
         </div>
       </div>
     )
   }
+
+  if (libraryOpen) return <div className="mirror-landing practice"><div className="pr-wrap">
+    <PracticeLibrary items={catalog} stats={stats} filters={libraryFilters} onFilter={setLibraryFilters}
+      onOpen={next => { setTrack(next.track); openDrill(next) }}
+      onBack={() => { setTrack(null); restoreLibraryFocus.current = true; setLibraryOpen(false); toTop() }} />
+  </div></div>
 
   return (
     <div className="mirror-landing practice">
@@ -139,6 +159,11 @@ export default function Practice({ initialItemId = null, onInitialConsumed, onCh
           <h1>{mod ? mod.title : 'Hands-on practice'}</h1>
           <p className="pr-lede">{mod ? mod.blurb : 'Try a short analytics case or build a coding skill. Your exercise progress is saved to your Briefing.'}</p>
         </header>
+
+        {!mod && <section className="pkl-entry" aria-labelledby="pkl-entry-title">
+          <div><h2 id="pkl-entry-title">Practice library</h2><p>Find exercises by track and difficulty, or try the latest pack.</p></div>
+          <button type="button" ref={libraryButton} className="ml-btn ml-btn--quiet ml-btn--sm" onClick={() => { setLibraryOpen(true); toTop() }}>Browse library</button>
+        </section>}
 
         {!mod && <section className="ml-glass pam-entry" aria-labelledby="pam-entry-title">
           <div><h2 id="pam-entry-title">Analytics Missions</h2><p>Three short investigations. Read the data, make the call and check your reasoning.</p></div>
@@ -180,7 +205,7 @@ export default function Practice({ initialItemId = null, onInitialConsumed, onCh
               return (
                 <DrillBoundary onBack={onClose}>
                   <Suspense fallback={<PageSkeleton label="Opening the exercise…" />}>
-                    <Drill key={it.id} item={it} onAttempt={onAttempt} onClose={onClose} />
+                    <CoachedDrill key={it.id} Drill={Drill} item={it} onAttempt={onAttempt} onClose={onClose} />
                   </Suspense>
                 </DrillBoundary>
               )

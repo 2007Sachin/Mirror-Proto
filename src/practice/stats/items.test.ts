@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { items } from './items'
+import { items, statsBriefs } from './items'
 import { trackModule } from './index'
 import { sampleSizePerArm, srm, twoProp } from './math'
 
@@ -45,5 +45,47 @@ describe('stats items', () => {
     expect(twoProp(1010, 10000, 1040, 10000).p).toBeGreaterThan(0.05)
     expect(twoProp(50000, 1000000, 51500, 1000000).ci[1]).toBeLessThan(0.005)
     expect(twoProp(500, 50000, 650, 50000).p).toBeLessThan(0.001)
+  })
+})
+
+
+describe('subscription recovery release', () => {
+  const release = items.filter(item => item.id.startsWith('stats-recovery-'))
+  it('adds one catalogued exercise per level with structured sample data and a hint', () => {
+    expect(release.map(item => item.level)).toEqual([1, 2, 3])
+    expect(trackModule.items.filter(item => item.id.startsWith('stats-recovery-')).map(item => item.id)).toEqual(release.map(item => item.id))
+    expect(release.map(item => statsBriefs[item.id].lesson?.helpSteps?.length ?? 0)).toEqual([3,3,0])
+    for (const item of release) {
+      const brief = statsBriefs[item.id]
+      expect(brief.context).toContain('Fictional')
+      expect(brief.table?.rows.length).toBeGreaterThan(1)
+      expect(brief.hint.length).toBeGreaterThan(25)
+      expect(brief.hint).not.toContain(item.options[item.best].text)
+    }
+  })
+  it('uses mature failed subscriptions rather than attempts or immature failures', () => {
+    const item = release[0]
+    expect(item.options[item.best].text).toContain(`${(900 / 2400 * 100).toFixed(1)}%`)
+    expect(statsBriefs[item.id].table?.rows.map(([, count]) => count)).toEqual(['2,400', '900', '3,800', '300'])
+  })
+  it('shows that the full recovery interval clears its floor and the complaint interval breaches its cap', () => {
+    const item = release[1]
+    const recovery = twoProp(2160, 6000, 2340, 6000)
+    const complaints = twoProp(84, 6000, 156, 6000)
+    expect(recovery.ci[0]).toBeGreaterThan(.01)
+    expect(complaints.ci[0]).toBeGreaterThan(.005)
+    expect(statsBriefs[item.id].interval).toMatchObject({ lower:recovery.ci[0]*100, upper:recovery.ci[1]*100, threshold:1 })
+    expect(statsBriefs[item.id].secondInterval).toMatchObject({ lower:complaints.ci[0]*100, upper:complaints.ci[1]*100, threshold:.5, limit:'maximum' })
+    expect(item.options[item.best].text).toMatch(/^Hold the rollout/)
+  })
+  it('does not treat the per-attempt increase as causal subscription recovery', () => {
+    const item = release[2]
+    const lift = twoProp(1440, 4000, 1500, 4000)
+    expect(lift.ci[0]).toBeLessThan(0)
+    expect(lift.ci[1]).toBeGreaterThan(0)
+    expect(statsBriefs[item.id].interval).toMatchObject({ lower:lift.ci[0]*100, upper:lift.ci[1]*100 })
+    expect(item.question).toContain('20.0% → 30.0%')
+    expect(item.options[item.best].why).toContain('36.0% vs 37.5%')
+    expect(item.options[item.best].why).toContain('includes zero')
   })
 })

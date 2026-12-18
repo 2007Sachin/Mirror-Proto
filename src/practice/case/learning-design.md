@@ -1,0 +1,5 @@
+# Recovery case ladder
+
+The LedgerLane scenario and all figures are fictional. Use the beginner exhibit to compare step-to-step counts, then check how account mix can reverse an intermediate headline. The advanced case requires a mature time window, one invoice per recovery and a decision under uncertainty. The free-response memo is private practice, not automatically graded.
+
+The four prompts adapt the investigative cycle described in [ASA GAISE II](https://www.amstat.org/docs/default-source/amstat-documents/gaiseiiprek-12_full.pdf). The beginner pairs a worked analogy with a new problem, drawing from the [IES organizing instruction practice guide](https://ies.ed.gov/ncee/wwc/PracticeGuide/1). The intermediate and advanced memos distinguish descriptive comparisons from randomised rollout evidence, drawing from [Online Experimentation at Microsoft](https://www.microsoft.com/en-us/research/publication/online-experimentation-at-microsoft/). These references informed the design; none studied this simulator.

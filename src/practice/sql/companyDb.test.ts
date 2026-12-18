@@ -1,6 +1,7 @@
 import { beforeAll, describe, expect, it } from 'vitest'
 import type { Database } from 'sql.js'
 import { companyTables, createPracticeDb, practiceTables, SNAPSHOT_DATE } from './db'
+import { subscriptionTables } from './subscriptionPack'
 import { baselineSums, ORIGINAL_TABLES } from './dbSums'
 
 const wasm = decodeURIComponent(new URL('../../../node_modules/sql.js/dist/sql-wasm.wasm', import.meta.url).pathname).replace(/^\/(?=[A-Za-z]:)/, '')
@@ -22,7 +23,10 @@ describe('company practice tables', () => {
       expect(one(`SELECT COUNT(*) FROM ${t.name}`), t.name).toBeGreaterThanOrEqual(5)
       expect(practiceTables.map(x => x.name), t.name).toContain(t.name)
     }
-    expect(one("SELECT COUNT(*) FROM sqlite_master WHERE type='table'")).toBe(ORIGINAL_TABLES.length + companyTables.length)
+    const expected = [...ORIGINAL_TABLES, ...companyTables.map(t => t.name), ...subscriptionTables.map(t => t.name)].sort()
+    const actual = db.exec("SELECT name FROM sqlite_master WHERE type='table' ORDER BY name")[0].values.map(([name]) => name)
+    expect(actual).toEqual(expected)
+    expect(practiceTables.map(t => t.name).sort()).toEqual(expected)
   })
   it('foreign keys resolve', () => {
     const orphans = (child: string, col: string, parent: string) =>

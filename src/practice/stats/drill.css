@@ -64,3 +64,30 @@
   .stt-card { padding-inline: 10px; }
   .stt-data-table :is(th,td) { padding-inline: 3px; font-size: .75rem; }
 }
+
+/* The recovery lessons keep the stakeholder, source data and decision visually distinct. */
+.stt-stakeholder { padding: 7px 10px; margin-bottom: 8px; border-inline-start: 2px solid var(--accent); background: var(--soft); border-radius: 0 8px 8px 0; }
+.stt-stakeholder blockquote { margin: 0; font-size: .88rem; line-height: 1.4; }
+.stt-cohort { padding: 6px 8px; border: 1px solid var(--line); border-radius: 8px; }
+.stt-cohort-track { height: 7px; margin: 4px 0; background: var(--clear); border-radius: 6px; overflow: hidden; }
+.stt-cohort-track span { height: 100%; display: block; background: var(--accent); }
+.stt-cohort-key { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 0 10px; font-size: .74rem; }
+.stt-counts summary { min-height: 44px; }
+.stt-intervals { display: grid; gap: 4px; min-width: 0; }
+.stt-intervals .stt-interval-note { color: var(--muted); font-size: .73rem; }
+.stt-interval .stt-interval-caption { color: var(--ink); font-size: .79rem; font-weight: 670; }
+.stt-counts + .stt-intervals .stt-interval svg { height: 22px; }
+.stt-scaffold:not([hidden]) { margin: 0 0 8px; padding: 7px 10px; border-inline-start: 2px solid var(--accent); background: var(--soft); font-size: .84rem; line-height: 1.43; }
+.stt-scaffold ol { list-style: decimal; padding-inline-start: 1.2rem; margin-top: 5px; }
+.stt-scaffold li + li { margin-top: 3px; }
+.stt-reason { display: grid; gap: 4px; margin-top: 8px; font-size: .82rem; font-weight: 650; }
+.stt-reason input { min-height: 44px; width: 100%; border-radius: 8px; border: 1px solid var(--line); padding: 6px 8px; background: var(--glass); color: var(--ink); font: inherit; }
+.stt-reason input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.stt-reason :is(span,small) { color: var(--muted); font-weight: 500; }
+.stt-takeaway { display: grid; gap: 3px; margin: 0 0 8px; }
+.stt-takeaway > div { padding: 5px 1px; border-bottom: 1px solid var(--line); }
+.stt-takeaway > div:last-child { border-bottom: 0; }
+.stt-takeaway dt { font-size: .79rem; font-weight: 720; }
+.stt-takeaway dd { margin: 0; font-size: .84rem; line-height: 1.4; overflow-wrap: anywhere; }
+.stt-decision-tools { display: flex; align-items: center; flex-wrap: wrap; gap: 2px 8px; border-top: 1px solid var(--line); }
+.stt-decision-data:not([hidden]) { margin: 0 0 8px; }

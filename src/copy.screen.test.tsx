@@ -38,9 +38,22 @@ describe('copy: screening call', () => {
     expect(room).toContain('End the call')
     for (const gone of ['Tips', 'Captions', 'Continue later', 'Question 1', 'what happened, what you did', 'Pace', 'Gentle guidance', 'iv-dots', 'Finish']) expect(room).not.toContain(gone)
   })
-  it('the practice room is unchanged without the screen prop', () => {
-    const practice = renderToStaticMarkup(<Interview {...interviewProps()} />)
-    for (const there of ['Chat and tips', 'Captions', 'Continue later', 'Question 1']) expect(practice).toContain(there)
+  it('the mock room keeps its orb and voice controls without Nudge', () => {
+    const practice = renderToStaticMarkup(<Interview {...interviewProps({
+      coachMode: 'mock', voice: { ...voice, active: true, voiceState: 'listening' }, orb: 'listening',
+    })} />)
+    for (const there of ['Captions', 'Continue later', 'Question 1', 'room-orb', 'Mock interview']) expect(practice).toContain(there)
+    expect(practice).not.toContain('practice-companion')
+    expect(room).not.toContain('practice-companion')
+  })
+  it('Nudge appears only in coached practice, with decorative ready and speaking poses', () => {
+    const coached = renderToStaticMarkup(<Interview {...interviewProps({
+      coachMode: 'coached', voice: { ...voice, active: true, voiceState: 'speaking' }, orb: 'speaking',
+    })} />)
+    expect(coached).toContain('practice-companion')
+    expect(coached).toContain('src="/nudge/speaking.webp"')
+    expect(coached).toContain('data-active="true"')
+    expect(coached).not.toContain('room-orb')
   })
   it('the debrief passes the scan and shows only the learner own words', () => {
     const html = renderToStaticMarkup(<ScreenDebrief turns={turns} skills={[]} onReplay={noop} onDone={noop} />)

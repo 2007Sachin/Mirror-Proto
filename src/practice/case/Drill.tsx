@@ -34,7 +34,7 @@ function Choices({ name, legend, opts, value, onPick }: {
   </fieldset>
 }
 
-const steps = ['Inspect data', 'Decide', 'Debrief'] as const
+const steps = ['Inspect', 'Decide', 'Debrief'] as const
 type Step = 0 | 1 | 2
 
 export default function Drill({ item, onAttempt, onClose }: DrillProps) {
@@ -115,7 +115,7 @@ export default function Drill({ item, onAttempt, onClose }: DrillProps) {
         <h2 id="csd-step-heading" ref={stepHeading} tabIndex={-1}>Inspect data</h2>
         <div className="csd-inspect">
           <aside className="csd-side">
-            <p className="csd-from">Message from the {c.from}</p>
+            <p className="csd-from">Brief from {c.from}</p>
             <p className="csd-brief">“{c.brief}”</p>
             <details className="csd-schema">
               <summary>Tables and columns ({c.tables.length})</summary>

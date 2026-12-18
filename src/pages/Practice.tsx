@@ -7,6 +7,7 @@ import { findItem, moduleFor, tracks } from '../practice/tracks'
 import Path from '../practice/sql/Path'
 import YourRecord from '../practice/YourRecord'
 import FolderCard from '../components/FolderCard'
+import Missions from '../practice/analytics/Missions'
 import type { AttemptReport, ItemStat, PracticeItem, PracticeSummary, Track } from '../practice/types'
 
 const PYTHON_NOTE = 'Plain Python, no pandas yet. The runtime downloads once (about 10 MB).'
@@ -40,6 +41,9 @@ export default function Practice({ initialItemId = null, onInitialConsumed, onCh
   const [summaryFailed, setSummaryFailed] = useState(false)
   const [track, setTrack] = useState<Track | null>(() => (initialItemId ? findItem(initialItemId)?.track ?? null : null))
   const [item, setItem] = useState<PracticeItem | null>(() => (initialItemId ? findItem(initialItemId) ?? null : null))
+  const [missionsOpen, setMissionsOpen] = useState(false)
+  const missionsButton = useRef<HTMLButtonElement>(null)
+  const restoreMissionFocus = useRef(false)
   const [saveFailed, setSaveFailed] = useState(false)
   const alive = useRef(true)
 
@@ -54,6 +58,13 @@ export default function Practice({ initialItemId = null, onInitialConsumed, onCh
     loadSummary()
     return () => { alive.current = false }
   }, [loadSummary])
+
+  useEffect(() => {
+    if (!missionsOpen && restoreMissionFocus.current) {
+      missionsButton.current?.focus()
+      restoreMissionFocus.current = false
+    }
+  }, [missionsOpen])
 
   // Open the item Today pointed at, once.
   useEffect(() => {
@@ -76,6 +87,12 @@ export default function Practice({ initialItemId = null, onInitialConsumed, onCh
 
   const stats = summary?.items ?? []
   const mod = track ? moduleFor(track) : null
+
+  if (missionsOpen) return (
+    <div className="mirror-landing practice"><div className="pr-wrap">
+      <Missions onBack={() => { restoreMissionFocus.current = true; setMissionsOpen(false) }} />
+    </div></div>
+  )
 
   if (item && mod) {
     const Drill = mod.Drill
@@ -101,8 +118,13 @@ export default function Practice({ initialItemId = null, onInitialConsumed, onCh
         <header className="pr-top">
           <p className="ml-eyebrow">Practice</p>
           <h1>{mod ? mod.title : 'Hands-on practice'}</h1>
-          <p className="pr-lede">{mod ? mod.blurb : 'Short exercises you run right here. Every answer is saved and feeds your Briefing.'}</p>
+          <p className="pr-lede">{mod ? mod.blurb : 'Try a short analytics case or build a coding skill. Coding drill scores are saved to your Briefing.'}</p>
         </header>
+
+        {!mod && <section className="ml-glass pam-entry" aria-labelledby="pam-entry-title">
+          <div><h2 id="pam-entry-title">Analytics Missions</h2><p>Three short investigations. Read the data, make the call and check your reasoning.</p></div>
+          <button type="button" className="ml-btn" ref={missionsButton} onClick={() => setMissionsOpen(true)}>Start missions</button>
+        </section>}
 
         {summaryFailed && (
           <p className="pr-note" role="status">

@@ -13,6 +13,7 @@ import type { JourneyNode } from './journey/types'
 import { problems } from './problems'
 import { concepts } from './concepts/data'
 import type { AttemptReport, DayStat, ItemStat, PracticeItem, TrackModule } from '../types'
+import { MissionRunContext } from './missionRun'
 import './path.css'
 
 const MockTest = lazy(() => import('./mock/MockTest')) // keeps sql.js out until the learner opens Mock tests
@@ -88,6 +89,10 @@ export default function Path({ mod, stats, days = [], loaded, onAttempt, renderD
     setRun(null)
   }
 
+  const quick = ['sql-big-orders', 'sql-orders-by-status', 'sql-no-country'].filter(id => byId.has(id))
+  const nextQuick = quick.find(id => !solved.has(id)) ?? quick[0]
+  const quickItem = byId.get(nextQuick)
+
   // ---- running a drill ----
   if (run) {
     const item = run.queue[run.idx]
@@ -95,6 +100,12 @@ export default function Path({ mod, stats, days = [], loaded, onAttempt, renderD
     const res = run.res[item.id]
     const left = run.deadline ? minutesLeft(run.deadline, now) : null
     const next = () => (last ? finish(run) : setRun({ ...run, idx: run.idx + 1 }))
+    const drill = renderDrill(item, r => { setRun(p => p && { ...p, res: noteAttempt(p.res, r.itemId, r.correct) }); onAttempt(r) }, () => finish(run))
+    if (problems.some(p => p.id === item.id)) return (
+      <MissionRunContext.Provider value={{ position: run.idx + 1, total: run.queue.length, timeLeft: left, last, next }}>
+        {drill}
+      </MissionRunContext.Provider>
+    )
     return (
       <>
         <div className="sp-strip" role="status">
@@ -105,7 +116,7 @@ export default function Path({ mod, stats, days = [], loaded, onAttempt, renderD
             <button type="button" className="ml-btn ml-btn--quiet ml-btn--sm" onClick={() => finish(run)}>{run.modId ? 'Back to module' : run.ret ? 'Back to the journey' : 'End here'}</button>
           </span>
         </div>
-        {renderDrill(item, r => { setRun(p => p && { ...p, res: noteAttempt(p.res, r.itemId, r.correct) }); onAttempt(r) }, () => finish(run))}
+        {drill}
       </>
     )
   }
@@ -129,6 +140,11 @@ export default function Path({ mod, stats, days = [], loaded, onAttempt, renderD
         ))}
       </div>
 
+      {!m && !check && !mockLive && tab === 'journey' && quickItem && <section className="sp-quick" aria-label="Quick SQL mission">
+        <div className="sp-quick__icon" aria-hidden="true">01</div>
+        <div><strong>Quick SQL mission</strong><p>{quickItem.title} · {quickItem.minutes} min</p></div>
+        <button type="button" className="ml-btn ml-btn--sm" onClick={() => startRun([nextQuick], { ret: true })}>Start mission</button>
+      </section>}
       <div id="sp-panel" role="tabpanel" aria-labelledby={`sp-tab-${tab}`} className="sp-panel">
         {m ? <ModuleView m={m} solved={solved} loaded={loaded} startRun={startRun} />
           : tab === 'journey' ? (check ? (

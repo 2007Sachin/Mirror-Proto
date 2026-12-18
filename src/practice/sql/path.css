@@ -93,3 +93,10 @@ section.sp-custom.ml-glass { padding: 12px; }
 
 /* Mock test running: hide the tab chrome so the exam workbench has the room */
 .sp--exam .pr-back, .sp--exam .sp-tabs { display: none; }
+
+.sp-quick { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 14px; background: var(--glass); }
+.sp-quick > div:nth-child(2) { min-width: 0; flex: 1; }
+.sp-quick p { margin: 2px 0 0; color: var(--muted); font-size: 13px; overflow-wrap: anywhere; }
+.sp-quick__icon { flex: none; display: grid; place-items: center; border-radius: 10px; width: 34px; height: 36px; background: var(--soft); color: var(--ink); font-size: 12px; font-weight: 650; }
+.sp-quick button { white-space: nowrap; }
+@media(max-width: 420px) { .sp-quick { flex-wrap: wrap; } .sp-quick button { min-height: 44px; } .sp-quick > div:nth-child(2) { flex-basis: 65%; } }

@@ -85,7 +85,7 @@ export const items: StatsItem[] = [
     options: [
       { text: 'Not significant, since 0.4 points is a tiny lift', why: `Tempting because the lift looks small. But significance depends on the p-value, and p ${pv(t1.p)} is just under 0.05. Small and significant can go together.` },
       { text: 'Proven: the variant adds exactly 0.4 points', why: 'The 0.4 is the measured gap, not a fixed truth. The interval shows the real lift could be anywhere from about zero to 0.8 points.' },
-      { text: `Just significant: probably a real lift, but it could be close to zero`, why: `Right. p ${pv(t1.p)} clears 0.05 by a hair, and the interval starts at ${pts(t1.ci[0])}. Say it is promising, name the range, and decide with the cost in mind.` },
+      { text: `Just significant at 5%, but the lift could be close to zero`, why: `Right. p ${pv(t1.p)} clears 0.05 by a hair, and the interval starts at ${pts(t1.ci[0])}. Say it is promising, name the range, and decide with the cost in mind.` },
       { text: `There is a ${pc(t1.p)} chance the variant is no better`, why: 'A very common misreading. A p-value is about how surprising the data is if there were no difference. It is not the chance that the variant is useless.' },
     ],
     best: 2,
@@ -113,7 +113,7 @@ export const items: StatsItem[] = [
     options: [
       { text: 'Ship it: the variant has more purchases', why: 'Tempting because the variant did get more purchases. But with this much random wobble, a gap of this size can appear even when the button does nothing.' },
       { text: 'The variant is worse, since the interval has a negative end', why: 'The negative end is just the edge of what is plausible, and it is almost zero. It does not show harm.' },
-      { text: 'This test cannot separate the button from chance. It is not a win yet.', why: `Right. The interval runs from ${pts(t3.ci[0])} to ${pts(t3.ci[1])} points, so "no change" is still plausible, and p ${pv(t3.p)} is above 0.05. Extend the test or accept that the effect is small.` },
+      { text: 'This test cannot separate the button from chance. It is not a win yet.', why: `Right. The interval runs from ${pts(t3.ci[0])} to ${pts(t3.ci[1])} points, so "no change" is still plausible, and p ${pv(t3.p)} is above 0.05. Report the uncertainty. If the decision needs more precision, plan a new, adequately sized test.` },
       { text: 'Run a different test, since this one failed', why: 'The test did not fail. It gave an honest answer: it is not sure. Switching tests until one wins is how false wins happen.' },
     ],
     best: 2,
@@ -211,11 +211,11 @@ export const items: StatsItem[] = [
     options: [
       { text: 'Use week 1: it had the strongest result', why: 'Tempting because it is the biggest number. Picking the best week is a form of cherry-picking.' },
       { text: 'Average the two weeks and use that', why: 'This blends a short-lived effect into the long run. The average still overstates what you will see later.' },
-      { text: 'The lift looks like a novelty effect. Plan on the week 2 level and keep watching.', why: `Right. Users click new things at first. The lift dropped from ${pts(w1.diff)} to ${pts(w2.diff)} points and the second week is no longer clearly different from chance (p = ${w2.p.toFixed(2)}). The later number is closer to the lasting effect.` },
+      { text: 'It could be novelty. Use week 2 as the cautious planning case and keep watching.', why: `Right. Users click new things at first. The lift dropped from ${pts(w1.diff)} to ${pts(w2.diff)} points and the second week is no longer clearly different from chance (p = ${w2.p.toFixed(2)}). The pattern is consistent with novelty, but it cannot establish the cause or the lasting effect.` },
       { text: 'Week 2 is noise, so ignore it', why: 'Week 2 had the same number of users as week 1. Ignoring it only because it is less exciting is the wrong way round.' },
     ],
     best: 2,
-    summary: 'Look at the effect over time. If it shrinks as users get used to the change, plan with the settled level.',
+    summary: 'Check whether a lift persists. If it fades, use a cautious planning assumption and confirm with more data.',
     working: [`Week 1: ${pc(w1.p1)} vs ${pc(w1.p2)}, diff ${pts(w1.diff)} points, p ${pv(w1.p)}`, `Week 2: ${pc(w2.p1)} vs ${pc(w2.p2)}, diff ${pts(w2.diff)} points, p = ${w2.p.toFixed(3)}`],
   },
   {
@@ -224,12 +224,12 @@ export const items: StatsItem[] = [
     question: 'Ship or not?',
     options: [
       { text: 'Ship it: the result is highly significant', why: 'Tempting, because the p-value is tiny. But with a million users per group, even a trivial lift gets a tiny p-value. Significant does not mean big.' },
-      { text: 'Do not ship on this result: the lift is real but below the bar', why: `Right. The whole interval (${pts(t5.ci[0])} to ${pts(t5.ci[1])} points) sits below the 0.5 point bar agreed up front. Record it and spend the upkeep elsewhere.` },
+      { text: 'Do not ship on this result: the estimated lift is below the bar', why: `Right. The whole interval (${pts(t5.ci[0])} to ${pts(t5.ci[1])} points) sits below the 0.5 point bar agreed up front. Record it and spend the upkeep elsewhere.` },
       { text: 'Rerun with more users to make it bigger', why: 'More users make the estimate sharper. They do not make the lift bigger.' },
       { text: 'Ship it to half the users', why: 'This only delays the same decision and keeps the upkeep cost.' },
     ],
     best: 1,
-    summary: 'Compare the interval with the smallest lift worth having. Significance tells you it is real, size tells you if it matters.',
+    summary: 'Compare the interval with the smallest lift worth having. Statistical significance alone does not make an effect large enough to matter.',
     working: [`Rates: ${pc(t5.p1, 2)} vs ${pc(t5.p2, 2)}, difference ${pts(t5.diff)} points`, `95% interval ${pts(t5.ci[0])} to ${pts(t5.ci[1])} points, p ${pv(t5.p)}`],
   },
   {
@@ -247,3 +247,112 @@ export const items: StatsItem[] = [
     working: [`Signups: ${pc(gp.p1)} vs ${pc(gp.p2)}, z = ${gp.z.toFixed(2)}, p ${pv(gp.p)}`, `Cancels: ${pc(gg.p1)} vs ${pc(gg.p2)}, z = ${gg.z.toFixed(2)}, p ${pv(gg.p)}`],
   },
 ]
+
+interface StudyTable {
+  caption: string
+  labels: readonly string[]
+  rows: readonly (readonly string[])[]
+}
+interface StudyInterval { lower: number; estimate: number; upper: number; threshold?: number }
+export interface StatsBrief {
+  context: string
+  hint: string
+  table?: StudyTable
+  values?: readonly number[]
+  interval?: StudyInterval
+}
+const conversion = (...rows: string[][]): StudyTable =>
+  ({ caption: 'Conversion by group', labels: ['Group', 'Users', 'Converted', 'Rate'], rows })
+const arm = (name: string, converted: number, users: number, digits = 1) =>
+  [name, n(users), n(converted), pc(converted / users, digits)]
+const difference = (test: ReturnType<typeof twoProp>, threshold?: number): StudyInterval =>
+  ({ lower: test.ci[0] * 100, estimate: test.diff * 100, upper: test.ci[1] * 100, threshold })
+
+// Same fixtures and formulas as the original scenarios, without recalculating user responses.
+export const statsBriefs: Record<string, StatsBrief> = {
+  'stats-mean-vs-median': {
+    context: 'Finance wants one number for what a typical order looks like.',
+    values: orders,
+    hint: 'Think about what would happen to each statistic if only the largest order doubled.',
+  },
+  'stats-average-of-rates': {
+    context: `A teammate says the overall signup rate is ${pc(naive, 2)}, the average of the two rates.`,
+    table: conversion(arm('Mobile', mobC, mobU), arm('Desktop', deskC, deskU)),
+    hint: 'Do the two groups contain the same number of people? Think about what the overall denominator should count.',
+  },
+  'stats-first-read': {
+    context: `The two-proportion test reports p ${pv(t1.p)}. Use the conversion rates and the 95% interval together.`,
+    table: conversion(arm('Control', 820, 20000), arm('Variant', 900, 20000)),
+    interval: difference(t1),
+    hint: 'Separate two questions: does the result clear the statistical threshold, and how large could the change be?',
+  },
+  'stats-p-value-meaning': {
+    context: `A new onboarding email is tested. The team reports p = ${t2.p.toFixed(2)}.`,
+    table: conversion(arm('Control', 500, 10000), arm('Variant', 570, 10000)),
+    hint: 'Ask which world the probability statement starts in: no effect, or a known effect.',
+  },
+  'stats-interval-zero': {
+    context: `A checkout button test reports p ${pv(t3.p)}. A manager sees more purchases and wants to ship.`,
+    table: { ...conversion(arm('Control', 1000, 20000), arm('Variant', 1080, 20000)), caption: 'Purchases by group' },
+    interval: difference(t3),
+    hint: 'On a lift scale, what does zero represent? Check where the interval sits relative to it.',
+  },
+  'stats-sample-size': {
+    context: 'Estimate the number of days the team should plan before seeing the test results.',
+    table: { caption: 'Planning assumptions', labels: ['Input', 'Value'], rows: [
+      ['Baseline → target', '4.0% → 4.5%'], ['Significance / power', '5% / 80%'], ['Eligible users/day', `${n(perDay)}, split evenly`],
+    ] },
+    hint: 'A sample-size plan gives users per group. How would you turn that into days for the whole test?',
+  },
+  'stats-half-effect': {
+    context: 'The PM wants to detect a smaller lift without changing significance or power.',
+    table: { caption: 'The original and revised goals', labels: ['Goal', 'Rates', 'Users per group'], rows: [
+      ['Original', '4.0% → 4.5%', n(perArm)], ['Revised', '4.0% → 4.25%', 'To estimate'],
+    ] },
+    hint: 'Look at the size of the gap, not just the new target rate. How does that gap enter the sample-size formula?',
+  },
+  'stats-small-test': {
+    context: `A colleague writes “the design has no effect” after a short test reports p = ${t4.p.toFixed(2)}.`,
+    table: conversion(arm('Control', 8, 200), arm('Variant', 11, 200)),
+    hint: 'If a change were real, would a test with only a handful of conversions reliably pick it up?',
+  },
+  'stats-many-metrics': {
+    context: 'Across 20 measured outcomes, the main metric stayed flat. Only “saved items,” a secondary metric, reported p = 0.04. A teammate wants to announce that the new layout increases saves.',
+    hint: 'Imagine running the same “is this unusual?” check twenty times, even when nothing has changed.',
+  },
+  'stats-srm-split': {
+    context: 'The variant seems to convert well. A teammate says the split is close enough to the planned 50/50.',
+    table: { caption: 'User assignment', labels: ['Group', 'Planned', 'Observed'], rows: [
+      ['Control', n(50000), n(52000)], ['Variant', n(50000), n(48000)],
+    ] },
+    hint: 'Think about how surprising the difference would be with 100,000 randomly assigned users, not just how the percentages look.',
+  },
+  'stats-peeking': {
+    context: 'A 14-day test was planned. The team wanted to stop and ship on day 5. These are the cumulative results.',
+    table: { caption: 'Conversion counts at each checkpoint', labels: ['Checkpoint', 'Users / arm', 'Control', 'Variant', 'p'], rows: [
+      ['Day 5', n(10000), n(400), n(462), day5.p.toFixed(3)],
+      ['Day 14', n(28000), n(1120), n(1198), day14.p.toFixed(3)],
+    ] },
+    hint: 'Would the usual rule behave the same if you applied it once, or every day and took the first win?',
+  },
+  'stats-novelty': {
+    context: 'A redesigned banner had 10,000 users per group each week, with new users in week 2. The PM wants to base the quarterly plan on week 1.',
+    table: { caption: 'Click rates by week', labels: ['Week', 'Control', 'Variant', 'p'], rows: [
+      ['1', pc(w1.p1), pc(w1.p2), pv(w1.p)], ['2', pc(w2.p1), pc(w2.p2), pv(w2.p)],
+    ] },
+    hint: 'Compare the gaps in each week, not just the two variant rates. What does the second gap tell you about using the first as a forecast?',
+  },
+  'stats-small-lift': {
+    context: `The checkout test reports p ${pv(t5.p)}. The team agreed that a lift under 0.5 percentage points would not justify extra upkeep.`,
+    table: { ...conversion(arm('Control', 50000, 1000000, 2), arm('Variant', 51500, 1000000, 2)), caption: 'Purchases by group' },
+    interval: difference(t5, .5),
+    hint: 'Compare the full interval with the team’s minimum worthwhile lift, not only with zero.',
+  },
+  'stats-guardrail': {
+    context: 'A signup page was tested on 50,000 users per group. The PM wants to ship because signups improved.',
+    table: { caption: 'Rates among users assigned to each group', labels: ['Metric', 'Control', 'Variant', 'p'], rows: [
+      ['Signups', pc(gp.p1), pc(gp.p2), pv(gp.p)], ['Cancelled in a week', pc(gg.p1), pc(gg.p2), pv(gg.p)],
+    ] },
+    hint: 'What harm was the team trying to detect with the second metric? Is that harm relevant to a launch decision?',
+  },
+}

@@ -1,166 +1,119 @@
-import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
-import { Award, BookOpen, Braces, Check, Compass, Database, GitMerge, Layers, Lightbulb, MapPin, Repeat, Sigma, Sparkles, Split, Star, Table2, Target, Trophy, X, type LucideIcon } from 'lucide-react'
-import { LiveOrb } from '../../../components/LiveOrb'
-import { NARROW_W, ringDash, ROW_H, nodeX, nodeY, segmentD, TRACK_W } from './layout'
-import type { JourneyNode, JourneyState } from './types'
+import { useState } from 'react'
+import { ArrowLeft, ArrowRight, ArrowUpRight, BookOpen, Check, Compass, Lightbulb, Trophy } from 'lucide-react'
+import type { JourneyNode, JourneyState, JourneyWorld } from './types'
 import './journey.css'
 
-const R = 28
-// Topic family -> icon for module nodes (matched on the module id); unknown ids fall back to the book.
-const TOPIC_ICON: [RegExp, LucideIcon][] = [
-  [/table/, Table2], [/select|where/, Database], [/null/, Split], [/group|agg|stat|trend/, Sigma], [/join|set-ops|division/, GitMerge],
-  [/case|text|date/, Braces], [/subquer/, Layers], [/cte|recursive/, Repeat], [/window|dedup|topn/, Layers],
-]
-const KIND_ICON = { placement: Compass, module: BookOpen, concepts: Lightbulb, boss: Trophy }
-const iconFor = (n: JourneyNode): LucideIcon => (n.kind === 'module' && TOPIC_ICON.find(([re]) => re.test(n.moduleId ?? n.id))?.[1]) || KIND_ICON[n.kind]
+const pageSize = 3
+export type ChapterBrowse = { worldId: string; page: number }
+const icons = { placement: Compass, module: BookOpen, concepts: Lightbulb, boss: Trophy }
 
-function actionLabel(n: JourneyNode) {
-  if (n.kind === 'boss') return 'Take the mock'
-  if (n.kind === 'placement') return 'Find my level'
-  return n.status === 'done' ? 'Review' : n.solved > 0 ? 'Continue' : 'Start'
-}
-const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? '' : 's'}`
-const nodeLabel = (n: JourneyNode) =>
-  [n.title, n.total ? `${n.solved} solved` : null, plural(n.stars, 'star'), n.status === 'current' ? 'recommended next' : n.status === 'done' ? 'done' : null].filter(Boolean).join(', ')
-const reduced = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches
-
-function Medal({ title, earned }: { title: string; earned: boolean }) {
-  return <span className={`jm-medal${earned ? ' is-earned' : ''}`} title={title} role="img" aria-label={`${title} badge, ${earned ? 'earned' : 'not yet earned'}`}><Award size={15} aria-hidden="true" /></span>
+function chapterName(world: JourneyWorld) {
+  return world.title.replace(/^World\s+\d+\s*·\s*/, '')
 }
 
-export default function JourneyMap({ state, onOpenNode, onContinue }: { state: JourneyState; onOpenNode(node: JourneyNode): void; onContinue(): void }) {
-  const [openId, setOpenId] = useState<string | null>(null)
-  const [seen, setSeen] = useState<{ id: string | null; xp: number }>({ id: state.current?.id ?? null, xp: state.xp })
-  const [burst, setBurst] = useState<{ id: string; key: number; text: string } | null>(null)
-  const [offscreen, setOffscreen] = useState(false)
-  const [trackW, setTrackW] = useState(() => (typeof innerWidth === 'number' && innerWidth < 640 ? NARROW_W : TRACK_W))
-  useEffect(() => {
-    const on = () => setTrackW(innerWidth < 640 ? NARROW_W : TRACK_W)
-    addEventListener('resize', on)
-    return () => removeEventListener('resize', on)
-  }, [])
-  const nodeEls = useRef(new Map<string, HTMLButtonElement>())
-  const curId = state.current?.id ?? null
-  const all = state.worlds.flatMap(w => w.nodes)
+function learningCount(world: JourneyWorld) {
+  const skills = world.nodes.filter(node => node.kind === 'module' || node.kind === 'concepts')
+  return { total: skills.length, done: skills.filter(node => node.status === 'done').length }
+}
 
-  // A node was just finished: the old current node is now done. Adjust state during render (no effect needed).
-  if (seen.id !== curId || seen.xp !== state.xp) {
-    const finished = seen.id !== curId ? all.find(n => n.id === seen.id && n.status === 'done') : undefined
-    setSeen({ id: curId, xp: state.xp })
-    if (finished) setBurst({ id: finished.id, key: (burst?.key ?? 0) + 1, text: `${finished.title} complete: ${plural(finished.stars, 'star')}. +${Math.max(0, state.xp - seen.xp)} XP.` })
-  }
-  useEffect(() => {
-    if (!burst) return
-    const t = window.setTimeout(() => setBurst(null), 900)
-    return () => window.clearTimeout(t)
-  }, [burst])
+function Topic({ node, onOpen }: { node: JourneyNode; onOpen(): void }) {
+  const Icon = node.status === 'done' ? Check : icons[node.kind]
+  const meta = node.kind === 'placement'
+    ? node.status === 'done' ? 'Level check complete' : 'Optional level check'
+    : node.kind === 'boss' ? `Mock test · ${node.minutes} min`
+      : `${node.solved}/${node.total} solved`
+  return <li>
+    <button type="button" className="jrn-topic" onClick={onOpen}>
+      <span className="jrn-topic__icon"><Icon size={15} aria-hidden="true" /></span>
+      <span className="jrn-topic__main"><strong>{node.title}</strong><small>{meta}</small></span>
+      {node.stars > 0 && <span className="jrn-topic__stars" aria-label={`${node.stars} ${node.stars === 1 ? 'star' : 'stars'}`}>★ {node.stars}</span>}
+      <ArrowUpRight className="jrn-topic__arrow" size={15} aria-hidden="true" />
+    </button>
+  </li>
+}
 
-  useEffect(() => {
-    const el = curId ? nodeEls.current.get(curId) : undefined
-    if (!el) return
-    if (typeof el.scrollIntoView === 'function') el.scrollIntoView({ block: 'center', behavior: reduced() ? 'auto' : 'smooth' })
-    if (typeof IntersectionObserver === 'undefined') return
-    const io = new IntersectionObserver(([e]) => setOffscreen(!e.isIntersecting))
-    io.observe(el)
-    return () => io.disconnect()
-  }, [curId])
+export default function JourneyMap({ state, onOpenNode, onContinue, quick, browserState, onBrowse }: {
+  state: JourneyState
+  onOpenNode(node: JourneyNode): void
+  onContinue(): void
+  browserState?: ChapterBrowse | null
+  onBrowse?(browse: ChapterBrowse): void
+  quick?: { title: string; minutes: number; onStart(): void }
+}) {
+  const [localBrowse, setLocalBrowse] = useState<ChapterBrowse | null>(null)
+  const browse = browserState === undefined ? localBrowse : browserState
+  const setBrowse = onBrowse ?? setLocalBrowse
+  const recommended = state.current
+  const currentWorld = state.worlds.find(world => world.nodes.some(node => node.id === recommended?.id))
+  const world = state.worlds.find(entry => entry.id === browse?.worldId) ?? currentWorld ?? state.worlds[0]
+  const { level, xp, quest } = state
+  if (!world) return <p role="status">No SQL chapters available yet.</p>
+  // The level check is already the primary action for a new learner; don't repeat it below.
+  const list = world.nodes.filter(node => !(node.kind === 'placement' && node.id === recommended?.id))
+  const pageCount = Math.max(1, Math.ceil(list.length / pageSize))
+  const suggestedIndex = list.findIndex(node => node.id === recommended?.id)
+  const page = Math.min(pageCount - 1, browse?.worldId === world.id ? browse.page : Math.floor(Math.max(0, suggestedIndex) / pageSize))
+  const start = page * pageSize
+  const topics = list.slice(start, start + pageSize)
+  const setPage = (value: number) => setBrowse({ worldId: world.id, page: value })
+  const isPlacement = recommended?.kind === 'placement'
+  const earned = state.badges.filter(badge => badge.earned)
+  const finalMock = !recommended ? state.worlds.flatMap(w => w.nodes).find(node => node.mockPreset === 'senior') : undefined
+  const nextNode = recommended ?? finalMock
+  const action = isPlacement ? 'Find my level' : nextNode?.kind === 'boss' ? 'Start mock' : 'Continue'
 
-  const close = () => { const id = openId; setOpenId(null); if (id) nodeEls.current.get(id)?.focus() }
-  const onKey = (e: KeyboardEvent) => {
-    if (e.key === 'Escape' && openId) { e.stopPropagation(); close(); return }
-    const dir = e.key === 'ArrowDown' || e.key === 'ArrowRight' ? 1 : e.key === 'ArrowUp' || e.key === 'ArrowLeft' ? -1 : 0
-    const i = all.findIndex(n => nodeEls.current.get(n.id) === document.activeElement)
-    if (!dir || i < 0) return
-    e.preventDefault()
-    const next = all[i + dir]
-    if (next) nodeEls.current.get(next.id)?.focus()
-  }
-
-  const openNode = all.find(n => n.id === openId)
-  const { level, guide, quest } = state
-  const toGo = Math.max(0, level.xpForNext - level.xpIntoLevel)
-  return (
-    <div className="jm" onKeyDown={onKey}>
-      <div className="jm-sr" role="status" aria-live="polite">{burst?.text ?? ''}</div>
-      <header className="jm-top">
-        <div className="jm-coach">
-          <div className="jm-orb"><LiveOrb compact state={guide.mood === 'welcome' ? 'speaking' : 'idle'} label="MIRROR guide" /></div>
-          <p className="jm-bubble">{guide.mood === 'cheer' && <Sparkles size={13} aria-hidden="true" className="jm-spark" />}{guide.text}</p>
-          {guide.cta && <button type="button" className="jm-cta" onClick={onContinue}>{guide.cta.label}</button>}
+  return <section className="jrn" aria-label="SQL roadmap">
+    <header className="jrn-head">
+      <h1 id="sql-roadmap-heading" tabIndex={-1}>SQL roadmap</h1>
+      <details className="jrn-progress">
+        <summary>Level {level.n} <span>· {xp} XP</span></summary>
+        <div className="jrn-progress__body">
+          <p><strong>{level.title}</strong> · {level.xpForNext ? `${Math.max(0, level.xpForNext - level.xpIntoLevel)} XP until the next level` : 'Highest level reached'}</p>
+          {!!level.xpForNext && <progress max={level.xpForNext} value={level.xpIntoLevel} aria-label="Progress to next level" />}
+          <p>{quest.text}: {quest.progress}</p>
+          {earned.length > 0 && <p>Badges: {earned.map(badge => badge.title).join(', ')}</p>}
         </div>
-        <div className="jm-player">
-          <div className="jm-level">
-            <strong>Level {level.n} · {level.title}</strong>
-            <div className="jm-bar" role="progressbar" aria-label="Progress to next level" aria-valuemin={0} aria-valuemax={level.xpForNext} aria-valuenow={level.xpIntoLevel} aria-valuetext={`${toGo} XP to go`}>
-              <i style={{ width: `${level.xpForNext ? Math.min(100, (level.xpIntoLevel / level.xpForNext) * 100) : 0}%` }} />
-            </div>
-            <small>{toGo} XP to next level</small>
-          </div>
-          <span className={`jm-quest${quest.done ? ' is-done' : ''}`}>{quest.done ? <Check size={13} aria-hidden="true" /> : <Target size={13} aria-hidden="true" />}<span>{quest.text}</span><b>{quest.progress}</b></span>
-          <div className="jm-medals">{state.badges.slice(0, 6).map(b => <Medal key={b.id} title={b.title} earned={b.earned} />)}</div>
-        </div>
-      </header>
+      </details>
+    </header>
 
-      <main className="jm-map">
-        {state.worlds.map(w => {
-          const done = w.nodes.filter(n => n.status === 'done').length
-          return (
-            <section key={w.id} className={`jm-world${w.done ? ' is-done' : ''}`} aria-labelledby={`jw-${w.id}`}>
-              <div className="jm-banner" style={{ width: `min(100%, ${trackW}px)` }}>
-                <div><h2 id={`jw-${w.id}`}>{w.title}</h2><p>{w.subtitle}</p></div>
-                <div className="jm-count"><Medal title={w.badge} earned={w.done} /><span>{done} done</span></div>
-              </div>
-              <ol className="jm-path" style={{ height: w.nodes.length * ROW_H, width: trackW }}>
-                <svg className="jm-line" width={trackW} height={w.nodes.length * ROW_H} aria-hidden="true">
-                  {w.nodes.slice(0, -1).map((n, i) => <path key={n.id} d={segmentD(i, trackW)} className={n.status === 'done' ? 'is-done' : ''} />)}
-                </svg>
-                {w.nodes.map((n, i) => {
-                  const Icon = iconFor(n)
-                  const x = nodeX(i, trackW), big = n.kind === 'boss', size = big ? 76 : 60
-                  const ring = ringDash(n.solved, n.total, R)
-                  const open = openId === n.id
-                  const left = x > trackW / 2 + 1
-                  return (
-                    <li key={n.id} className={`jm-node is-${n.status}${big ? ' is-boss' : ''}${open ? ' is-open' : ''}`} style={{ top: nodeY(i) - ROW_H / 2 + 8, height: ROW_H }}>
-                      <div className="jm-hit" style={{ left: x - size / 2, width: size, height: size }}>
-                        {n.status === 'current' && <span className="jm-pin"><MapPin size={12} aria-hidden="true" /> You are here</span>}
-                        <button type="button" className="jm-btn" aria-label={nodeLabel(n)} aria-expanded={open} aria-controls={open ? 'jm-sheet' : undefined}
-                          ref={el => { if (el) nodeEls.current.set(n.id, el); else nodeEls.current.delete(n.id) }}
-                          onClick={() => setOpenId(open ? null : n.id)}>
-                          <svg viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r={R} className="jm-ring-bg" />
-                            {n.total > 0 && <circle cx="32" cy="32" r={R} className="jm-ring" strokeDasharray={`${ring.dash} ${ring.c}`} transform="rotate(-90 32 32)" />}</svg>
-                          <span className="jm-ico">{n.status === 'done' ? <Check size={big ? 32 : 26} strokeWidth={3} aria-hidden="true" /> : <Icon size={big ? 32 : 26} strokeWidth={2.25} aria-hidden="true" />}</span>
-                        </button>
-                        <span className="jm-stars" aria-hidden="true">{[1, 2, 3].map(s => <Star key={s} size={14} className={s <= n.stars ? 'on' : ''} />)}</span>
-                        {burst?.id === n.id && <span key={burst.key} className="jm-burst" aria-hidden="true">{Array.from({ length: 10 }, (_, k) => <i key={k} style={{ ['--a' as string]: `${k * 36}deg` }} />)}</span>}
-                      </div>
-                      <div className={`jm-title${left ? ' is-left' : ''}`} style={left ? { right: trackW - x + size / 2 + 8 } : { left: x + size / 2 + 8 }}>
-                        <b>{n.title}</b>
-                        <small>{n.total ? `${n.solved} solved · ` : ''}{n.minutes} min{n.status === 'current' ? ' · Start here' : ''}</small>
-                      </div>
-                    </li>
-                  )
-                })}
-              </ol>
-            </section>
-          )
-        })}
-      </main>
-      {openNode && (
-                        <div className="jm-sheet" id="jm-sheet" role="dialog" aria-label={openNode.title}>
-                          <button type="button" className="jm-x" aria-label="Close" onClick={close}><X size={16} aria-hidden="true" /></button>
-                          <h3>{openNode.title}</h3>
-                          <p>{openNode.blurb}</p>
-                          <dl>
-                            <div><dt>Time</dt><dd>{openNode.minutes} min</dd></div>
-                            <div><dt>Stars</dt><dd>{openNode.stars} stars</dd></div>
-                            <div><dt>On offer</dt><dd>+{openNode.xp} XP</dd></div>
-                            {openNode.total > 0 && <div><dt>Progress</dt><dd>{openNode.solved} solved</dd></div>}
-                          </dl>
-                          <button type="button" className="jm-cta" autoFocus onClick={() => onOpenNode(openNode)}>{actionLabel(openNode)}</button>
-                        </div>
-      )}
-      {offscreen && curId && <button type="button" className="jm-jump" onClick={() => nodeEls.current.get(curId)?.scrollIntoView({ block: 'center', behavior: reduced() ? 'auto' : 'smooth' })}><MapPin size={14} aria-hidden="true" /> Jump to current</button>}
+    {(nextNode || quick) && <section className="jrn-next" aria-label="Next practice">
+      <div className="jrn-next__text">
+        <span>{isPlacement ? 'Start here' : nextNode ? 'Next up' : 'Keep practising'}</span>
+        <h2>{nextNode?.title ?? quick?.title}</h2>
+        <p>{isPlacement ? 'Take the optional level check, or jump straight into a drill.' : nextNode?.blurb ?? `A ${quick?.minutes}-minute SQL drill.`}</p>
+      </div>
+      <div className="jrn-next__actions">
+        {nextNode && <button type="button" className="ml-btn ml-btn--sm" onClick={() => recommended ? onContinue() : onOpenNode(nextNode)}>{action} <ArrowRight size={14} aria-hidden="true" /></button>}
+        {quick && <button type="button" className={`ml-btn ml-btn--sm${nextNode ? ' ml-btn--quiet' : ''}`} onClick={quick.onStart} title={quick.title}>Quick drill · {quick.minutes} min</button>}
+      </div>
+    </section>}
+
+    <div className="jrn-chapters" role="group" aria-label="Choose a chapter">
+      {state.worlds.map((entry, index) => {
+        const { total, done } = learningCount(entry)
+        const label = chapterName(entry)
+        return <button key={entry.id} type="button" className="jrn-chapter" aria-pressed={world.id === entry.id}
+          aria-label={`${index + 1}. ${label}, ${done} complete, ${total} skills total`} aria-controls="jrn-chapter-topics"
+          onClick={() => setBrowse({ worldId: entry.id, page: 0 })}>
+          <span className="jrn-chapter__number" aria-hidden="true">{String(index + 1).padStart(2, '0')}</span>
+          <span className="jrn-chapter__body"><strong>{label}</strong><small>{done}/{total} skills</small></span>
+          <span className="jrn-chapter__meter" aria-hidden="true"><i style={{ width: `${total ? done / total * 100 : 0}%` }} /></span>
+        </button>
+      })}
     </div>
-  )
+
+    <section className="jrn-topics" id="jrn-chapter-topics" aria-labelledby="jrn-chapter-title">
+      <div className="jrn-topics__head">
+        <div><h2 id="jrn-chapter-title">{chapterName(world)}</h2><p>{world.subtitle}</p></div>
+        {pageCount > 1 && <div className="jrn-pages" role="group" aria-label="Browse chapter topics">
+          <button type="button" aria-label="Previous topics" disabled={page === 0} onClick={() => setPage(page - 1)}><ArrowLeft size={16} aria-hidden="true" /></button>
+          <span role="status" aria-label={`Topics ${start + 1} through ${start + topics.length}; ${list.length} total`}>{start + 1}–{start + topics.length} / {list.length}</span>
+          <button type="button" aria-label="Next topics" disabled={page + 1 >= pageCount} onClick={() => setPage(page + 1)}><ArrowRight size={16} aria-hidden="true" /></button>
+        </div>}
+      </div>
+      <ul aria-label={`${chapterName(world)} topics`}>
+        {topics.map(node => <Topic key={node.id} node={node} onOpen={() => onOpenNode(node)} />)}
+      </ul>
+    </section>
+  </section>
 }

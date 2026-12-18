@@ -59,9 +59,9 @@ describe('Interview room: pause', () => {
 
   it('calms the orb while paused, whatever the interview is doing', () => {
     const { container } = render(<Interview {...props({ orb: 'speaking' })} />)
-    expect(container.querySelector('.iv-orbbox')?.getAttribute('data-state')).toBe('speaking')
+    expect(container.querySelector('.thinking-room-orb')?.getAttribute('data-look')).toBe('speaking')
     fireEvent.click(screen.getByRole('button', { name: 'Pause' }))
-    expect(container.querySelector('.iv-orbbox')?.getAttribute('data-state')).toBe('idle')
+    expect(container.querySelector('.thinking-room-orb')?.getAttribute('data-look')).toBe('rest')
   })
 
   it('K pauses and resumes; other shortcuts wait while paused', () => {
@@ -77,7 +77,9 @@ describe('Interview room: pause', () => {
   })
 
   it('a screening call cannot be paused', () => {
-    render(<Interview {...props({ screen: { remainingSeconds: 400, totalSeconds: 480, onEnd: noop } })} />)
+    const { container } = render(<Interview {...props({ screen: { remainingSeconds: 400, totalSeconds: 480, onEnd: noop } })} />)
+    expect(container.querySelector('.thinking-room-orb')).toBeNull()
+    expect(container.querySelector('.room-orb')).not.toBeNull()
     expect(screen.queryByRole('button', { name: 'Pause' })).toBeNull()
     fireEvent.keyDown(document.body, { key: 'k' })
     expect(screen.queryByRole('heading', { name: 'Paused' })).toBeNull()

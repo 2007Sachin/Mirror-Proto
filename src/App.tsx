@@ -635,6 +635,7 @@ useEffect(() => {
 
   if (view === 'firstInterview') {
     return <FirstInterview
+      calmMotion={calmMotion}
       onBack={() => go('home')}
       onDone={(p, saved) => {
         profileFresh.current = true

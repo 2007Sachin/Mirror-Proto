@@ -139,7 +139,7 @@ export default function Rehearsal({ initial, onSave, embedded = false }: Props) 
               <div className="rehearsal__question"><span>Based on this requirement</span><p>{requirement.trim()}</p><h2>{question}</h2></div>
               {feedback && <aside className="rehearsal__feedback" aria-label="Feedback on your first answer">
                 <h2>{feedback.heading}</h2>
-                {feedback.excerpt && <blockquote>{feedback.excerpt}</blockquote>}
+                {feedback.excerpt && <blockquote><q>{feedback.excerpt}</q></blockquote>}
                 <p>{feedback.detail}</p>
                 {feedbackUnavailable && <p role="status">Demo guidance based on words in your answer; it may miss context.</p>}
               </aside>}

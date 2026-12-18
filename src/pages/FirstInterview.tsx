@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from 'react'
 import '../landing.css'
 import './firstInterview.css'
 import { api, type Profile } from '../lib/api'
-import { LiveOrb, type OrbState } from '../components/LiveOrb'
+import type { OrbState } from '../components/LiveOrb'
+import { ThinkingRoomOrb } from '../components/ThinkingRoomOrb'
 import FallbackNote from '../components/FallbackNote'
 import { AudioCapture, pcm16ToBytes } from '../voice/audioCapture'
 
@@ -95,9 +96,11 @@ function useDictation(onText: (text: string) => void) {
 export default function FirstInterview({
   onDone,
   onBack,
+  calmMotion,
 }: {
   onDone: (profile: Profile, saved: boolean) => void
   onBack: () => void
+  calmMotion?: boolean
 }) {
   const [text, setText] = useState('')
   const [busy, setBusy] = useState(false)
@@ -207,7 +210,7 @@ export default function FirstInterview({
       </header>
       <main className="ml-fi-main" aria-labelledby="fi-q">
         <div className="ml-fi-stage" aria-hidden="true">
-          <div className="ml-fi-orb"><LiveOrb state={orb} inputLevel={Math.max(typing, dictation.level)} /></div>
+          <div className="ml-fi-orb"><ThinkingRoomOrb state={orb} inputLevel={Math.max(typing, dictation.level)} calmMotion={calmMotion} /></div>
         </div>
         <div className="ml-fi-center">
         <p className="ml-fi-hello" aria-live="polite">

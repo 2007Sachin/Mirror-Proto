@@ -1,0 +1,63 @@
+.practice-companion {
+  position: relative;
+  z-index: 0;
+  flex: none;
+  width: clamp(100px, 17dvh, 150px);
+  aspect-ratio: 1;
+  margin-block: 2px;
+  pointer-events: none;
+}
+/* A stationary contact shadow ties all poses to the room's warm paper. */
+.practice-companion::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  bottom: 4.2%;
+  left: 17%;
+  width: 66%;
+  height: 8%;
+  background: radial-gradient(ellipse at center, #5c3b3850, #5c3b3818 50%, transparent 74%);
+}
+.practice-companion__body {
+  position: absolute;
+  inset: 0;
+  transform-origin: 50% 87%;
+  filter: saturate(.78) drop-shadow(0 1px 2px #4a2b3914);
+}
+.practice-companion picture {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  transition: opacity 150ms ease-out;
+}
+.practice-companion picture[data-active="true"] { opacity: 1; }
+.practice-companion img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  user-select: none;
+}
+.practice-companion[data-state="speaking"] .practice-companion__body {
+  transform: translateY(var(--nudge-lift, 0px));
+  transition: transform 130ms ease-out;
+}
+.practice-companion[data-calm="true"] .practice-companion__body,
+.reduce-motion .practice-companion__body {
+  animation: none;
+  transition: none;
+  transform: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .practice-companion .practice-companion__body {
+    animation: none;
+    transition: none;
+    transform: none;
+  }
+}
+
+.practice-companion[data-calm="true"] picture,
+.reduce-motion .practice-companion picture { transition: none; }
+@media (prefers-reduced-motion: reduce) {
+  .practice-companion picture { transition: none; }
+}

@@ -5,7 +5,7 @@
 // are fixtures. Synthetic audio + injected transcript do NOT test speech recognition quality.
 import assert from 'node:assert/strict'
 import { createServer } from 'node:http'
-import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -57,6 +57,13 @@ import React,{useState} from 'react'
 import {createRoot} from 'react-dom/client'
 import Interview from './src/pages/Interview'
 import {useVoiceSession} from './src/voice/useVoiceSession'
+import './src/styles/paper.css'
+import './src/styles/paper-session.css'
+import './src/styles/paper-practice.css'
+import './src/styles/brand.css'
+import './src/styles/site-theme.css'
+import './src/styles/app-revamp.css'
+import './src/styles/interview-room.css'
 const noop=()=>{}
 const isScreen=new URLSearchParams(location.search).has('screen')
 const id=isScreen?${JSON.stringify(screenInterview.id)}:${JSON.stringify(interview.id)}
@@ -73,12 +80,16 @@ function App(){
 }
 createRoot(document.getElementById('root')).render(<App />)`
 const bundle = await build({stdin:{contents:source,resolveDir:process.cwd(),loader:'tsx'},bundle:true,
-  outfile:'orb-fixture.js',write:false,jsx:'automatic',platform:'browser',
+  outfile:'orb-fixture.js',external:['/fonts/*'],write:false,jsx:'automatic',platform:'browser',
   define:{'import.meta.env':'{}','process.env.NODE_ENV':'"production"'},logLevel:'silent'})
 const assets = Object.fromEntries(bundle.outputFiles.map(f=>['/'+f.path.split('/').at(-1),f.contents]))
+const nudgeAssets = Object.fromEntries(await Promise.all(['ready','resting','speaking'].map(async pose => [
+  '/nudge/'+pose+'.webp', await readFile('public/nudge/'+pose+'.webp'),
+])))
 const html = '<!doctype html><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="stylesheet" href="/orb-fixture.css"><div id="root"></div><script src="/orb-fixture.js"></script>'
 const http = createServer((req,res)=>{
   if(req.url==='/'||req.url==='/?screen'){res.setHeader('Content-Type','text/html');res.end(html);return}
+  if(nudgeAssets[req.url]){res.setHeader('Content-Type','image/webp');res.end(nudgeAssets[req.url]);return}
   if(assets[req.url]){res.setHeader('Content-Type',req.url.endsWith('.css')?'text/css':'text/javascript');res.end(assets[req.url]);return}
   res.writeHead(404);res.end()
 })
@@ -110,6 +121,13 @@ try{
     ws.on('framereceived',f=>{if(typeof f.payload==='string')events.push(JSON.parse(f.payload))})
     ws.on('framesent',f=>{if(typeof f.payload==='string')commands.push(JSON.parse(f.payload));else sentPcm++})
   })
+  await page.addInitScript(() => {
+    window.nudgeObserved = new Set()
+    new MutationObserver(() => {
+      const state = document.querySelector('.practice-companion')?.getAttribute('data-state')
+      if (state) window.nudgeObserved.add(state)
+    }).observe(document, { subtree: true, childList: true, attributes: true, attributeFilter: ['data-state'] })
+  })
   await page.goto(origin)
   await page.getByRole('heading',{name:first}).waitFor()
   assert.equal(commands.length,0,'no voice connection until the candidate starts it')
@@ -124,6 +142,12 @@ try{
   assert.equal(finalized,0)
   assert.equal(await page.getByRole('heading',{name:first}).count(),1)
   const heldMs=quiet*20
+  const mascot = page.locator('.practice-companion')
+  await page.locator('.practice-companion[data-state="listening"]').waitFor()
+  await until(() => mascot.locator('img').evaluateAll(imgs => imgs.length === 3 && imgs.every(img=>img.complete && img.naturalWidth>0)), 'Nudge poses did not load')
+  assert.equal(await mascot.locator('img[data-active="true"]').getAttribute('src'), '/nudge/ready.webp')
+  assert.ok(await page.evaluate(() => window.nudgeObserved.has('speaking')), 'Nudge never reflected the speaking state')
+  assert.equal(await mascot.locator('.practice-companion__body').evaluate(el=>getComputedStyle(el).animationName), 'none', 'reduced motion was ignored')
   assert.equal(await page.getByRole('textbox').count(),0,'voice room should not open a typing panel')
   const captions=page.getByRole('button',{name:'Captions',exact:true})
   assert.equal(await captions.getAttribute('aria-pressed'),'false')
@@ -146,6 +170,8 @@ try{
   const muteEvents=()=>commands.filter(e=>e.type==='mute').map(e=>e.payload.muted)
   await moment.click()
   await page.getByText('Microphone muted while you think',{exact:true}).waitFor()
+  await page.locator('.practice-companion[data-state="resting"]').waitFor()
+  assert.equal(await mascot.locator('img[data-active="true"]').getAttribute('src'), '/nudge/resting.webp')
   await until(()=>muteEvents().at(-1)===true,'hold did not send mute')
   assert.ok(await done.isDisabled())
   assert.ok(await page.getByRole('heading',{name:first}).isVisible())
@@ -200,6 +226,8 @@ try{
   const screen=await ctx.newPage()
   screen.setDefaultTimeout(10000)
   await screen.goto(origin+'/?screen')
+  await screen.locator('.room-orb').waitFor()
+  assert.equal(await screen.locator('.practice-companion').count(),0)
   await screen.getByRole('button',{name:/^(Speak|Speak my answers)$/}).first().click()
   await screen.getByRole('button',{name:'Repeat question aloud'}).waitFor()
   assert.ok(await screen.getByRole('button',{name:'Mute microphone'}).isVisible())

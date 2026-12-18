@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Mic, Keyboard, ArrowLeft, RotateCcw, ArrowRight } from 'lucide-react'
-import { RoomOrb } from '../../components/InterviewRoom'
+import PracticeCompanion from './PracticeCompanion'
 import JoinLab from './join-lab/JoinLab'
 import AnalyticsLab from './analytics-labs/AnalyticsLab'
 import type { AnalyticsLabId } from './analytics-labs/case'
@@ -53,6 +53,11 @@ export default function FirstRepRoom({ role, question, review, busy, error, onSt
   useEffect(() => { if (editing) editBox.current?.focus() }, [editing])
   const stopEditing = () => { setEditing(null); requestAnimationFrame(() => (correct.current ?? title.current)?.focus()) }
 
+  const heading = <>
+    <p className="first-rep__kicker">{transferCue ? 'Fresh case' : review?.comparison ? 'Second take' : retry ? 'First feedback' : 'First practice'} <span aria-hidden="true">·</span> {role}</p>
+    <h1 id="first-rep-title" ref={title} tabIndex={-1}>{review?.comparison ? (review.comparison.matched ? 'Your second take added the missing detail' : 'Compare your two takes') : review?.cue.heading ?? (transferCue ? 'Try the same skill in a new case' : 'Your first practice question')}</h1>
+  </>
+
   return <div className="mirror-landing first-rep">
     <div className="first-rep__frame">
       <header className="first-rep__header">
@@ -60,10 +65,14 @@ export default function FirstRepRoom({ role, question, review, busy, error, onSt
         {onBack && !review && <button type="button" onClick={onBack} disabled={busy}><ArrowLeft size={16} aria-hidden="true" /> Edit setup</button>}
       </header>
       <main className="first-rep__main" aria-labelledby="first-rep-title">
-        <div className="first-rep__orb" aria-hidden="true"><RoomOrb state={busy ? 'thinking' : 'idle'} /></div>
-        <p className="first-rep__kicker">{transferCue ? 'Fresh case' : review?.comparison ? 'Second take' : retry ? 'First feedback' : 'First practice'} <span aria-hidden="true">·</span> {role}</p>
-        <h1 id="first-rep-title" ref={title} tabIndex={-1}>{review?.comparison ? (review.comparison.matched ? 'Your second take added the missing detail' : 'Compare your two takes') : review?.cue.heading ?? (transferCue ? 'Try the same skill in a new case' : 'Your first practice question')}</h1>
-        {!review && <><p className="first-rep__question">{question}</p><p className="first-rep__note">{transferCue ?? 'Answer once, get one thing to improve, then try the same question again.'}</p></>}
+        {review ? heading : <>
+          <div className="room-stage first-rep__prompt-stage">
+            {heading}
+            <p className="first-rep__question">{question}</p>
+            <PracticeCompanion state={busy ? 'thinking' : 'idle'} />
+          </div>
+          <p className="first-rep__note">{transferCue ?? 'Answer once, get one thing to improve, then try the same question again.'}</p>
+        </>}
         {review && !review.comparison && <>
           {review.cue.excerpt && <blockquote>“{review.cue.excerpt}”<cite>From your first take</cite></blockquote>}
           <p className="first-rep__question">{review.cue.detail}</p>

@@ -6,8 +6,6 @@
 .first-rep__header button:disabled,.first-rep__link:disabled{opacity:.65;cursor:default}
 .first-rep__main{display:grid;justify-items:center;text-align:center;gap:14px;padding:clamp(24px,5vw,52px);overflow-wrap:anywhere}
 .first-rep__main p,.first-rep__main h1{margin:0}
-.first-rep__orb{width:clamp(100px,17vw,150px);height:clamp(100px,17vw,150px);display:grid;place-items:center}
-.first-rep__orb .room-orb{width:100%;height:100%;margin:0}
 .first-rep__kicker{color:var(--p-ink-2,#51415f);font-size:.78rem;font-weight:650;letter-spacing:.06em}
 .first-rep__kicker span{margin:0 4px}
 .first-rep__main h1{font-size:clamp(1.65rem,5vw,2.6rem);line-height:1.12;letter-spacing:-.04em}
@@ -27,3 +25,25 @@
 .first-rep__takes summary{cursor:pointer;padding-block:5px;color:var(--p-ink,#221530)}
 .first-rep__takes div{margin:12px 0;line-height:1.45}
 .first-rep__takes p{margin-top:3px;color:var(--p-ink-2,#51415f);white-space:pre-wrap}
+
+
+/* The first-question preview is the same room surface as the live interview, not a mascot card. */
+.first-rep .first-rep__prompt-stage {
+  display: grid;
+  justify-items: center;
+  width: min(100%, 640px);
+  min-width: 0;
+  gap: clamp(7px, 1.5vw, 12px);
+  padding: clamp(14px, 3.4vw, 27px) clamp(12px, 4vw, 32px) 8px;
+  border-radius: clamp(16px, 2.5vw, 22px);
+}
+.first-rep .first-rep__prompt-stage .first-rep__kicker { color: var(--mirror-room-muted); }
+.first-rep .first-rep__prompt-stage h1 { font-size: clamp(1.35rem, 4.8vw, 2rem); }
+.first-rep .first-rep__prompt-stage .first-rep__question {
+  max-width: 47ch;
+  font-size: clamp(1rem, 2.7vw, 1.12rem);
+}
+.first-rep .first-rep__prompt-stage .practice-companion {
+  width: clamp(96px, 16dvh, 136px);
+  margin-block: 0;
+}

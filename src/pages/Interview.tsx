@@ -3,6 +3,7 @@ import '../landing.css'
 import './interview.css'
 import type { OrbState } from '../components/LiveOrb'
 import { RoomOrb } from '../components/InterviewRoom'
+import PracticeCompanion from '../features/mentor/PracticeCompanion'
 import { countWords } from '../lib/analyse'
 import type { VoiceCoachMode } from '../voice/protocol'
 import type { VoiceSessionApi } from '../voice/useVoiceSession'
@@ -357,14 +358,18 @@ export default function Interview(p: InterviewProps) {
         )}
 
         <main className="iv-center room-stage">
-          <RoomOrb state={orbShown} inputLevel={voice.active ? voice.inputLevel : undefined} outputLevel={voice.active ? voice.outputLevel : undefined} />
-          <div className="iv-wave" data-state={muted ? 'idle' : orbShown} aria-hidden="true"><i /><i /><i /><i /><i /><i /><i /></div>
+          {!coached && <>
+            <RoomOrb state={orbShown} inputLevel={voice.active ? voice.inputLevel : undefined} outputLevel={voice.active ? voice.outputLevel : undefined} />
+            <div className="iv-wave" data-state={muted ? 'idle' : orbShown} aria-hidden="true"><i /><i /><i /><i /><i /><i /><i /></div>
+          </>}
           <p className="iv-chip" data-state={thinking ? 'thinking' : muted ? 'muted' : p.orb}><i aria-hidden="true" />{chip}</p>
 
           {lead && <p className="iv-lead">{leadWords.map((w, i) => <span key={i} className={i < shown ? 'is-in' : ''}>{w} </span>)}</p>}
           <h1 className="iv-question" ref={questionTitle} tabIndex={-1} aria-label={ask}>
             <span aria-hidden="true">{qWords.map((w, i) => <span key={i} className={leadWords.length + i < shown ? 'is-in' : ''}>{w} </span>)}</span>
           </h1>
+          {coached && <PracticeCompanion state={orbShown} resting={paused || holding}
+            calmMotion={p.calmMotion} outputLevel={voice.active ? voice.outputLevel : undefined} />}
           {!sc && <div className="iv-mic-state" aria-live="polite" data-on={listening && !muted && !holding}>
             {micStatus && <><i aria-hidden="true" />{micStatus}</>}
           </div>}

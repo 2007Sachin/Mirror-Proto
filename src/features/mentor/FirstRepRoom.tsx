@@ -66,7 +66,7 @@ export default function FirstRepRoom({ role, question, review, busy, error, onSt
         <h1 id="first-rep-title" ref={title} tabIndex={-1}>{review?.comparison ? (review.comparison.matched ? 'Your second take added the missing detail' : 'Compare your two takes') : review?.cue.heading ?? (transferCue ? 'Try the same skill in a new case' : 'Your first practice question')}</h1>
         {!review && <><p className="first-rep__question">{question}</p><p className="first-rep__note">{transferCue ?? 'Answer once, get one thing to improve, then try the same question again.'}</p></>}
         {review && !review.comparison && <>
-          {review.cue.excerpt && <blockquote>“{review.cue.excerpt}”<cite>From your first take</cite></blockquote>}
+          {review.cue.excerpt && <blockquote><q>{review.cue.excerpt}</q><cite>From your first take</cite></blockquote>}
           <p className="first-rep__question">{review.cue.detail}</p>
         </>}
         {review?.comparison && <>

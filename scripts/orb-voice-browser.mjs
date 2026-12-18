@@ -67,6 +67,8 @@ const source = `
 import React,{useState} from 'react'
 import {createRoot} from 'react-dom/client'
 import Interview from './src/pages/Interview'
+import './src/styles/brand.css'
+import './src/styles/interview-room.css'
 import {useVoiceSession} from './src/voice/useVoiceSession'
 const noop=()=>{}
 const isScreen=new URLSearchParams(location.search).has('screen')
@@ -168,7 +170,22 @@ try{
   assert.ok(await page.getByRole('heading',{name:first}).isVisible())
   assert.ok(await page.getByLabel('Live captions').getByText(transcript,{exact:false}).last().isVisible())
   assert.equal(await page.getByRole('alertdialog').count(),0)
-  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>window.innerWidth),false)
+  for (const width of [320,390,1280]) {
+    await page.setViewportSize({width,height:844})
+    const layout=await page.evaluate(()=>{
+      const active=document.activeElement
+      const buttons=[...document.querySelectorAll('.iv-bar button')].filter(b=>b.getBoundingClientRect().width>0)
+      const overflowing=buttons.some(b=>b.scrollWidth>b.clientWidth+1)
+      const boxes=buttons.map(b=>b.getBoundingClientRect())
+      const overlap=boxes.some((a,i)=>boxes.slice(i+1).some(b=>Math.min(a.right,b.right)-Math.max(a.left,b.left)>1&&Math.min(a.bottom,b.bottom)-Math.max(a.top,b.top)>1))
+      return {wide:document.documentElement.scrollWidth>innerWidth,overflowing,overlap,smallest:Math.min(...buttons.filter(b=>b.classList.contains('iv-cb')).map(b=>b.getBoundingClientRect().height)),outline:active?getComputedStyle(active).outlineStyle:null}
+    })
+    assert.equal(layout.wide,false,'horizontal overflow at '+width+'px')
+    assert.equal(layout.overflowing,false,'a control label was clipped at '+width+'px')
+    assert.equal(layout.overlap,false,'toolbar buttons overlapped at '+width+'px')
+    assert.ok(layout.smallest>=44,'a voice toolbar icon target is too small at '+width+'px')
+  }
+  await page.setViewportSize({width:390,height:844})
   const heldFrames=sentPcm
   const heldEvents=events.length
   await page.keyboard.press('m') // Mute shortcut must not defeat the hold.

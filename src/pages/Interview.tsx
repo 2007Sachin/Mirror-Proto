@@ -176,7 +176,7 @@ export default function Interview(p: InterviewProps) {
     : listening ? 'Microphone on'
     : mic && p.orb === 'speaking' ? 'MIRROR is speaking'
     : null
-  const chip = paused ? 'Paused' : holding ? 'Taking a moment' : thinking ? 'Thinking about it' : muted ? 'Muted' : p.orb === 'speaking' && speaking ? 'MIRROR is speaking' : speaking && p.orb === 'listening' ? 'Listening to you' : 'Your turn'
+  const chip = paused ? 'Paused' : holding ? 'Taking a moment' : thinking ? 'Preparing a follow-up' : p.orb === 'speaking' && speaking ? 'MIRROR is speaking' : muted ? 'Muted' : speaking && p.orb === 'listening' ? 'Listening to you' : 'Your turn'
   // Keep the question and transcript in view when the candidate asks for thinking time.
   const orbShown: OrbState = paused || holding || (muted && p.orb === 'listening') ? 'idle' : p.orb
   const level = paused || holding || muted ? 0 : Math.min(1, p.orb === 'speaking' ? voice.outputLevel : speaking ? voice.inputLevel : 0)
@@ -295,7 +295,7 @@ export default function Interview(p: InterviewProps) {
   )
 
   return (
-    <div className={`mirror-landing iv iv--orb-first ${typing ? 'iv--type' : 'iv--voice'} ${p.calmMotion ? 'reduce-motion' : ''}`}>
+    <div className={`mirror-landing iv iv--orb-first${coached ? ' iv--coached' : ''} ${typing ? 'iv--type' : 'iv--voice'} ${p.calmMotion ? 'reduce-motion' : ''}`}>
       <div className={`iv-stage${paused ? ' is-paused' : ''}`} style={{ ['--level' as string]: level }}>
         <header className="iv-top">
           <div className="iv-top-l">
@@ -368,7 +368,7 @@ export default function Interview(p: InterviewProps) {
             <RoomOrb state={orbShown} inputLevel={voice.active ? voice.inputLevel : undefined} outputLevel={voice.active ? voice.outputLevel : undefined} />
             <div className="iv-wave" data-state={muted ? 'idle' : orbShown} aria-hidden="true"><i /><i /><i /><i /><i /><i /><i /></div>
           </>}
-          <p className="iv-chip" data-state={thinking ? 'thinking' : muted ? 'muted' : p.orb}><i aria-hidden="true" />{chip}</p>
+          <p className="iv-chip" data-state={paused || holding ? 'idle' : thinking ? 'thinking' : muted ? 'muted' : p.orb}><i aria-hidden="true" />{chip}</p>
 
           {lead && <p className="iv-lead">{leadWords.map((w, i) => <span key={i} className={i < shown ? 'is-in' : ''}>{w} </span>)}</p>}
           <h1 className="iv-question" ref={questionTitle} tabIndex={-1} aria-label={ask}>
@@ -432,7 +432,7 @@ export default function Interview(p: InterviewProps) {
                 <button ref={momentBtn} type="button" className="iv-cb" onClick={toggleMoment}
                   disabled={!canHold && !holding} aria-label={holding ? 'Resume speaking' : 'Give me a moment'} title={holding ? 'Resume speaking (K)' : 'Give me a moment (K)'}>
                   {holding ? <Play size={19} aria-hidden="true" /> : <Pause size={19} aria-hidden="true" />}
-                  <span>{holding ? 'Resume' : 'Give me a moment'}</span>
+                  <span>{holding ? 'Resume' : 'Think time'}</span>
                 </button>
               </div>
             ) : (

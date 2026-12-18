@@ -6,12 +6,17 @@ import { api } from '../lib/api'
 import { findItem, moduleFor, tracks } from '../practice/tracks'
 import Path from '../practice/sql/Path'
 import YourRecord from '../practice/YourRecord'
-import FolderCard from '../components/FolderCard'
+import { ArrowUpRight, BarChart3, Braces, BriefcaseBusiness, Database } from 'lucide-react'
 import Missions from '../practice/analytics/Missions'
+import TrackRoadmap, { type TrackBrowse } from '../practice/TrackRoadmap'
 import type { AttemptReport, ItemStat, PracticeItem, PracticeSummary, Track } from '../practice/types'
 
-const PYTHON_NOTE = 'Plain Python, no pandas yet. The runtime downloads once (about 10 MB).'
-const LEVELS = [1, 2, 3] as const
+const tracksUI = {
+  sql: { icon: Database, detail: 'Write real queries, from joins to funnels.' },
+  python: { icon: Braces, detail: 'Write small functions and run sample tests.' },
+  stats: { icon: BarChart3, detail: 'Read experiment results and decide what to do.' },
+  case: { icon: BriefcaseBusiness, detail: 'Investigate data and advise a stakeholder.' },
+} as const
 const RETRY_MS = 5000
 
 /** Catches a failed Drill chunk (offline, deploy in between) so the hub never goes blank. */
@@ -41,7 +46,10 @@ export default function Practice({ initialItemId = null, onInitialConsumed, onCh
   const [summaryFailed, setSummaryFailed] = useState(false)
   const [track, setTrack] = useState<Track | null>(() => (initialItemId ? findItem(initialItemId)?.track ?? null : null))
   const [item, setItem] = useState<PracticeItem | null>(() => (initialItemId ? findItem(initialItemId) ?? null : null))
+  const [browse, setBrowse] = useState<TrackBrowse | null>(null)
   const [missionsOpen, setMissionsOpen] = useState(false)
+  const trackLinks = useRef(new Map<Track, HTMLButtonElement>())
+  const restoreTrackFocus = useRef<Track | null>(null)
   const missionsButton = useRef<HTMLButtonElement>(null)
   const restoreMissionFocus = useRef(false)
   const [saveFailed, setSaveFailed] = useState(false)
@@ -66,6 +74,13 @@ export default function Practice({ initialItemId = null, onInitialConsumed, onCh
     }
   }, [missionsOpen])
 
+  useEffect(() => {
+    if (!track && restoreTrackFocus.current) {
+      const button = trackLinks.current.get(restoreTrackFocus.current)
+      if (button) { button.focus({ preventScroll: true }); restoreTrackFocus.current = null }
+    }
+  }, [track, summary, summaryFailed])
+
   // Open the item Today pointed at, once.
   useEffect(() => {
     if (!initialItemId) return
@@ -87,6 +102,10 @@ export default function Practice({ initialItemId = null, onInitialConsumed, onCh
 
   const stats = summary?.items ?? []
   const mod = track ? moduleFor(track) : null
+  const toTop = () => { if (typeof window.scrollTo === 'function') window.scrollTo({ top: 0, behavior: 'instant' }) }
+  const openDrill = (next: PracticeItem) => { setItem(next); toTop() }
+  const closeDrill = () => { setItem(null); toTop() }
+  const closeTrack = () => { restoreTrackFocus.current = track; setTrack(null); toTop() }
 
   if (missionsOpen) return (
     <div className="mirror-landing practice"><div className="pr-wrap">
@@ -101,9 +120,9 @@ export default function Practice({ initialItemId = null, onInitialConsumed, onCh
         <div className="pr-wrap">
           {onReturnToSession && <button type="button" className="m-btn m-btn--quiet" onClick={onReturnToSession}>Back to interview review</button>}
           {saveFailed && <p className="pr-note" role="status">Your last answer could not be saved. It will not count toward Today yet.</p>}
-          <DrillBoundary onBack={() => setItem(null)}>
+          <DrillBoundary onBack={closeDrill}>
             <Suspense fallback={<PageSkeleton label={item.track === 'python' ? 'Getting the Python runtime ready…' : 'Opening the exercise…'} />}>
-              <Drill key={item.id} item={item} onAttempt={report => record(report)} onClose={() => setItem(null)} />
+              <Drill key={item.id} item={item} onAttempt={report => record(report)} onClose={closeDrill} />
             </Suspense>
           </DrillBoundary>
         </div>
@@ -118,7 +137,7 @@ export default function Practice({ initialItemId = null, onInitialConsumed, onCh
         <header className="pr-top">
           <p className="ml-eyebrow">Practice</p>
           <h1>{mod ? mod.title : 'Hands-on practice'}</h1>
-          <p className="pr-lede">{mod ? mod.blurb : 'Try a short analytics case or build a coding skill. Your coding practice is saved to your Briefing.'}</p>
+          <p className="pr-lede">{mod ? mod.blurb : 'Try a short analytics case or build a coding skill. Your exercise progress is saved to your Briefing.'}</p>
         </header>
 
         {!mod && <section className="ml-glass pam-entry" aria-labelledby="pam-entry-title">
@@ -135,33 +154,27 @@ export default function Practice({ initialItemId = null, onInitialConsumed, onCh
 
         {!mod && !summary && !summaryFailed && <PageSkeleton label="Loading your practice" />}
         {!mod && (summary || summaryFailed) && (
-          <ul className="pr-tracks">
+          <ul className="pr-tracks pr-tracks--compact" aria-label="Practice tracks">
             {tracks.map(t => {
               const solved = t.items.filter(i => solvedIn(stats, i.id)).length
-              return (
-                <li key={t.track}>
-                  <FolderCard
-                    tint={tracks.indexOf(t)} label="Practice" title={t.title} name={t.title}
-                    pill={summary ? `${solved} solved` : `${t.items.length} exercises`}
-                    summary={t.blurb}
-                    lines={[
-                      ...LEVELS.flatMap(l => {
-                        const at = t.items.filter(i => i.level === l)
-                        return at.length ? [`Level ${l}: ${summary ? `${at.filter(i => solvedIn(stats, i.id)).length} solved` : `${at.length} exercises`}`] : []
-                      }),
-                      ...(t.track === 'python' ? [PYTHON_NOTE] : []),
-                    ]}
-                    onOpen={() => { setTrack(t.track); if (t.track === 'sql') window.scrollTo({ top: 0, behavior: 'instant' }) }}
-                  />
-                </li>
-              )
+              const { icon: Icon, detail } = tracksUI[t.track]
+              return <li key={t.track}>
+                <button type="button" className="jrn-topic pr-track-link"
+                  onClick={() => { setBrowse(null); setTrack(t.track); toTop() }}
+                  ref={el => { if (el) trackLinks.current.set(t.track, el); else trackLinks.current.delete(t.track) }}>
+                  <span className="jrn-topic__icon"><Icon size={18} aria-hidden="true" /></span>
+                  <span className="jrn-topic__main"><strong>{t.title}</strong><small>{detail}</small></span>
+                  <span className="pr-track-count">{summary ? `${solved}/${t.items.length} solved` : `${t.items.length} exercises`}</span>
+                  <ArrowUpRight size={15} aria-hidden="true" />
+                </button>
+              </li>
             })}
           </ul>
         )}
 
         {mod?.track === 'sql' && (
           <Path
-            mod={mod} stats={stats} days={summary?.days} loaded={!!summary} onAttempt={record} onBack={() => setTrack(null)}
+            mod={mod} stats={stats} days={summary?.days} loaded={!!summary} onAttempt={record} onBack={closeTrack}
             renderDrill={(it, onAttempt, onClose) => {
               const Drill = mod.Drill
               return (
@@ -176,37 +189,11 @@ export default function Practice({ initialItemId = null, onInitialConsumed, onCh
         )}
 
         {mod && mod.track !== 'sql' && (
-          <>
-            <button type="button" className="ml-btn ml-btn--quiet ml-btn--sm pr-back" onClick={() => setTrack(null)}>All tracks</button>
-            {mod.track === 'python' && <p className="pr-note">{PYTHON_NOTE}</p>}
-            {mod.topics.map(topic => {
-              const rows = mod.items.filter(i => i.topic === topic)
-              if (!rows.length) return null
-              return (
-                <section key={topic} className="ml-glass pr-topic" aria-labelledby={`t-${topic}`}>
-                  <h2 id={`t-${topic}`}>{topic}</h2>
-                  <ul>
-                    {rows.map(i => {
-                      const done = solvedIn(stats, i.id)
-                      return (
-                        <li key={i.id}>
-                          <button type="button" className="pr-item" onClick={() => setItem(i)}>
-                            <span className="pr-item-title">{i.title}</span>
-                            <span className="pr-chip">Level {i.level}</span>
-                            <span className="pr-min">{i.minutes} min</span>
-                            <span className={`pr-state${done ? ' is-done' : ''}`}>{done ? '✓ Solved' : summary ? 'Not yet' : ''}</span>
-                          </button>
-                        </li>
-                      )
-                    })}
-                  </ul>
-                </section>
-              )
-            })}
-          </>
+          <TrackRoadmap track={mod} stats={stats} loaded={!!summary} browse={browse} onBrowse={setBrowse}
+            onOpen={openDrill} onBack={closeTrack} />
         )}
 
-        {!mod && summary && <YourRecord summary={summary} tracks={tracks} />}
+        {!mod && summary && <details className="pr-history"><summary>Practice history</summary><YourRecord summary={summary} tracks={tracks} /></details>}
       </div>
     </div>
   )

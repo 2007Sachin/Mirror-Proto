@@ -22,23 +22,20 @@ function ResultTable({ result }: { result: QueryResult }) {
   </>
 }
 
-function Choices({ name, legend, opts, value, onPick, locked, best, tag }: {
-  name: string; legend: string; opts: (Pick & { kind?: string })[]; value: string | null; onPick(id: string): void; locked: boolean; best: string; tag?: (o: Pick & { kind?: string }) => string
+function Choices({ name, legend, opts, value, onPick }: {
+  name: string; legend: string; opts: Pick[]; value: string | null; onPick(id: string): void
 }) {
-  return <fieldset className="csd-opts" disabled={locked}>
-    <legend className="csd-q">{legend}</legend>
-    {opts.map(o => {
-      const mark = locked ? (o.id === best ? 'is-best' : o.id === value ? 'is-miss' : '') : value === o.id ? 'is-pick' : ''
-      return <div key={o.id}>
-        <label className={`csd-opt ${mark}`}>
-          <input type="radio" name={name} checked={value === o.id} onChange={() => onPick(o.id)} />
-          <span>{o.text}</span>
-        </label>
-        {locked && <p className="csd-why"><b>{o.id === best ? 'Best answer' : tag ? tag(o) : 'Not the cause'}</b> {o.why}</p>}
-      </div>
-    })}
+  return <fieldset className="csd-opts">
+    <legend>{legend}</legend>
+    {opts.map(o => <label key={o.id} className={`csd-opt ${value === o.id ? 'is-pick' : ''}`}>
+      <input type="radio" name={name} checked={value === o.id} onChange={() => onPick(o.id)} />
+      <span>{o.text}</span>
+    </label>)}
   </fieldset>
 }
+
+const steps = ['Inspect data', 'Decide', 'Debrief'] as const
+type Step = 0 | 1 | 2
 
 export default function Drill({ item, onAttempt, onClose }: DrillProps) {
   const c = cases.find(x => x.id === item.id)
@@ -52,6 +49,9 @@ export default function Drill({ item, onAttempt, onClose }: DrillProps) {
   const [rec, setRec] = useState<string | null>(null)
   const [note, setNote] = useState('') // ponytail: kept in this component only, never sent or graded
   const [done, setDone] = useState(false)
+  const [step, setStep] = useState<Step>(0)
+  const [hintSeen, setHintSeen] = useState(false)
+  const stepHeading = useRef<HTMLHeadingElement>(null)
   const [start] = useState(Date.now)
   const sent = useRef(false)
   const busy = useRef(false)
@@ -65,8 +65,12 @@ export default function Drill({ item, onAttempt, onClose }: DrillProps) {
 
   if (!c) return <div className="mirror-landing csd"><p className="csd-error" role="alert">This case is not available.</p><button className="ml-btn" onClick={onClose}>Back</button></div>
 
+  const move = (next: Step) => {
+    setStep(next)
+    if (next !== step) requestAnimationFrame(() => stepHeading.current?.focus())
+  }
   const run = async (sql = query) => {
-    if (!ready || busy.current) return
+    if (!ready || busy.current || !sql.trim()) return
     busy.current = true
     setRunning(true)
     try { setResult(await runSql(`case:${c.id}`, sql)) } finally { busy.current = false; setRunning(false) }
@@ -75,98 +79,110 @@ export default function Drill({ item, onAttempt, onClose }: DrillProps) {
     if (!cause || !rec || sent.current) return
     sent.current = true
     setDone(true)
+    move(2)
     onAttempt({
       itemId: item.id, track: 'case', topic: item.topic, level: item.level,
       correct: cause === c.cause && c.recs.find(r => r.id === rec)?.kind === 'best',
       seconds: Math.min(3600, Math.round((nowMs() - start) / 1000)),
-      hintsUsed: 0,
+      hintsUsed: hintSeen ? 1 : 0,
     })
   }
   const onKey = (e: KeyboardEvent<HTMLTextAreaElement>) => {
-    if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); void run(); return }
-    if (e.key === 'Tab' && !e.shiftKey) {
-      e.preventDefault()
-      const el = e.currentTarget
-      const { selectionStart: a, selectionEnd: b } = el
-      setQuery(`${query.slice(0, a)}  ${query.slice(b)}`)
-      requestAnimationFrame(() => el.setSelectionRange(a + 2, a + 2))
-    }
+    if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); void run() }
   }
   const gotCause = cause === c.cause
   const gotRec = c.recs.find(r => r.id === rec)?.kind === 'best'
 
+  const bestCause = c.causes.find(o => o.id === c.cause)
+  const bestRec = c.recs.find(o => o.kind === 'best')
+  const chosenCause = c.causes.find(o => o.id === cause)
+  const chosenRec = c.recs.find(o => o.id === rec)
+
   return <div className="mirror-landing csd">
     <header className="csd-top">
-      <div>
-        <p className="ml-eyebrow">Case simulator · {c.topic} · Level {c.level}</p>
-        <h1>{c.title}</h1>
-      </div>
+      <div><p className="ml-eyebrow">Case simulator · {c.topic} · Level {c.level}</p><h1>{c.title}</h1></div>
       <button className="ml-btn ml-btn--quiet" onClick={onClose}>Back</button>
     </header>
-
     <main className="csd-main">
-      <aside className="csd-side ml-glass">
-        <p className="csd-from">Message from the {c.from}</p>
-        <p className="csd-brief">“{c.brief}”</p>
-        <details className="csd-schema" open>
-          <summary>Tables</summary>
-          {c.tables.map(t => <div key={t.name}><b>{t.name}</b><ul>{t.columns.map(col => <li key={col}>{col}</li>)}</ul></div>)}
+      <nav className="csd-progress" aria-label="Case steps">
+        {steps.map((label, index) => <button key={label} type="button" aria-current={step === index ? 'step' : undefined}
+          disabled={index === 2 && !done} onClick={() => move(index as Step)}><span>{index + 1}</span>{label}</button>)}
+      </nav>
+      {step === 0 && <section className="csd-stage ml-glass" aria-labelledby="csd-step-heading">
+        <h2 id="csd-step-heading" ref={stepHeading} tabIndex={-1}>Inspect data</h2>
+        <div className="csd-inspect">
+          <aside className="csd-side">
+            <p className="csd-from">Message from the {c.from}</p>
+            <p className="csd-brief">“{c.brief}”</p>
+            <details className="csd-schema">
+              <summary>Tables and columns ({c.tables.length})</summary>
+              {c.tables.map(t => <div className="csd-schema-table" key={t.name}><b>{t.name}</b><p>{t.columns.join(' · ')}</p></div>)}
+            </details>
+            <details className="csd-schema" onToggle={e => { if (e.currentTarget.open) setHintSeen(true) }}>
+              <summary>Need a nudge?</summary>
+              <p className="csd-note">Pick one breakdown to check whether the headline number is hiding a change in a specific group. Compare that group with the rest before deciding.</p>
+            </details>
+          </aside>
+          <div className="csd-work">
+            <label className="csd-q" htmlFor="csd-query">SQL query</label>
+            <textarea className="csd-editor" id="csd-query" spellCheck={false} autoCapitalize="off" autoCorrect="off" value={query}
+              placeholder="SELECT ..." onChange={e => setQuery(e.target.value)} onKeyDown={onKey} />
+            <div className="csd-row">
+              <button className="ml-btn" disabled={!ready || running || !query.trim()} onClick={() => void run()}>Run</button>
+              {running && <button className="ml-btn ml-btn--quiet" onClick={cancelSql}>Cancel</button>}
+              <span className="csd-note" role="status">{loadFailed ? '' : running ? 'Running…' : ready ? 'Ctrl or Cmd + Enter to run' : 'Setting up the case data…'}</span>
+            </div>
+            {loadFailed && <p className="csd-error" role="alert">The case data did not load. <button className="csd-link" onClick={() => { setLoadFailed(false); setLoadTry(n => n + 1) }}>Retry</button></p>}
+            <div className="csd-results" aria-live="polite">
+              <h3>Results</h3>
+              {result ? <ResultTable result={result} /> : <p className="csd-note">Run a query to see results here.</p>}
+            </div>
+          </div>
+        </div>
+        <div className="csd-footer"><span className="csd-note">Your query and results stay here when you move ahead.</span><button className="ml-btn csd-primary" onClick={() => move(done ? 2 : 1)}>{done ? 'Return to debrief' : 'Continue to decide'}</button></div>
+      </section>}
+
+      {step === 1 && <section className="csd-stage ml-glass" aria-labelledby="csd-step-heading">
+        <h2 id="csd-step-heading" ref={stepHeading} tabIndex={-1}>Decide</h2>
+        {done ? <>
+          <p className="csd-text">You’ve already submitted this case. Your choices and feedback are in the debrief.</p>
+          <div className="csd-footer"><button className="ml-btn ml-btn--quiet" onClick={() => move(0)}>Revisit SQL</button><button className="ml-btn csd-primary" onClick={() => move(2)}>Open debrief</button></div>
+        </> : <>
+          <div className="csd-decisions">
+            <Choices name="csd-cause" legend="What’s the most likely cause?" opts={c.causes} value={cause} onPick={setCause} />
+            <Choices name="csd-rec" legend="What should the team do next?" opts={c.recs} value={rec} onPick={setRec} />
+          </div>
+          <details className="csd-schema">
+            <summary>Add a one-line conclusion (optional)</summary>
+            <label className="csd-note" htmlFor="csd-note">Only you see this. It isn’t graded.</label>
+            <textarea id="csd-note" className="csd-note-box" rows={2} maxLength={240} value={note} onChange={e => setNote(e.target.value)} placeholder="The data points to… I recommend…" />
+          </details>
+          <div className="csd-footer"><button className="ml-btn ml-btn--quiet" onClick={() => move(0)}>Back to data</button><button className="ml-btn csd-primary" disabled={!cause || !rec} onClick={finish}>Finish the case</button></div>
+        </>}
+      </section>}
+
+      {step === 2 && <section className="csd-stage ml-glass" aria-labelledby="csd-step-heading">
+        <h2 id="csd-step-heading" ref={stepHeading} tabIndex={-1}>Debrief</h2>
+        <div className="csd-finding"><p className="csd-from">Key finding</p><p className="csd-text">{c.debrief.cause}</p></div>
+        <div className="csd-decisions csd-feedback">
+          <div><h3>Diagnosis · {gotCause ? 'Right' : 'Not quite'}</h3>
+            {!gotCause && <p className="csd-text"><b>Your pick:</b> {chosenCause?.why}</p>}
+            <p className="csd-text"><b>What to look for:</b> {bestCause?.text} {bestCause?.why}</p></div>
+          <div><h3>Recommendation · {gotRec ? 'Right' : 'Not quite'}</h3>
+            {!gotRec && <p className="csd-text"><b>Your pick:</b> {chosenRec?.why}</p>}
+            <p className="csd-text"><b>Next action:</b> {bestRec?.text} {bestRec?.why}</p></div>
+        </div>
+        <details className="csd-schema">
+          <summary>See the evidence queries and a strong answer</summary>
+          {c.debrief.queries.map(q => <div key={q.label} className="csd-example">
+            <h3>{q.label}</h3><pre className="csd-code" tabIndex={0}>{q.sql}</pre>
+            <button className="ml-btn ml-btn--quiet" onClick={() => { setQuery(q.sql); move(0); if (ready) void run(q.sql) }}>{ready ? 'Run this query' : 'Open query in editor'}</button>
+          </div>)}
+          <h3>What a strong answer says</h3><p className="csd-text">{c.debrief.strong}</p>
+          {note.trim() && <><h3>Your conclusion</h3><p className="csd-text">{note}</p></>}
         </details>
-      </aside>
-
-      <section className="csd-work">
-        <div className="csd-editor ml-glass">
-          <h2>1. Look into the data</h2>
-          <label className="ml-sr" htmlFor="csd-query">SQL query</label>
-          <textarea id="csd-query" spellCheck={false} autoCapitalize="off" autoCorrect="off" value={query}
-            placeholder="SELECT ..." onChange={e => setQuery(e.target.value)} onKeyDown={onKey} />
-          <div className="csd-row">
-            <button className="ml-btn" disabled={!ready || running} onClick={() => void run()}>Run</button>
-            {running && <button className="ml-btn ml-btn--quiet" onClick={cancelSql}>Cancel</button>}
-            <span className="csd-note" role="status">{loadFailed ? '' : running ? 'Running…' : ready ? 'Run as many queries as you like. Ctrl or Cmd + Enter also runs it.' : 'Setting up the case data…'}</span>
-          </div>
-          {loadFailed && <p className="csd-error" role="alert">The case data did not load. <button className="csd-link" onClick={() => { setLoadFailed(false); setLoadTry(n => n + 1) }}>Retry</button></p>}
-        </div>
-
-        <div className="csd-results ml-glass" aria-live="polite">
-          {result ? <ResultTable result={result} /> : <p className="csd-note">Your results show up here.</p>}
-        </div>
-
-        <div className="csd-step ml-glass">
-          <h2>2. What do you think happened?</h2>
-          <Choices name="csd-cause" legend="Pick the most likely cause." opts={c.causes} value={cause} onPick={setCause} locked={done} best={c.cause} />
-        </div>
-
-        <div className="csd-step ml-glass">
-          <h2>3. What would you tell the stakeholder?</h2>
-          <Choices name="csd-rec" legend="Pick your recommendation." opts={c.recs} value={rec} onPick={setRec} locked={done}
-            best={c.recs.find(r => r.kind === 'best')!.id} tag={o => (o.kind === 'harmful' ? 'Harmful' : 'Tempting, but not the best')} />
-          <label className="csd-q" htmlFor="csd-note">Your conclusion in one line (only you see this)</label>
-          <textarea id="csd-note" className="csd-note-box" rows={2} maxLength={240} value={note} onChange={e => setNote(e.target.value)} placeholder="Signups fell because..." />
-          <div className="csd-row">
-            <button className="ml-btn" disabled={!cause || !rec || done} onClick={finish}>Finish the case</button>
-            {!done && <span className="csd-note">{cause && rec ? 'You can still run queries after you finish.' : 'Choose a cause and a recommendation first.'}</span>}
-          </div>
-        </div>
-
-        <div className="csd-results ml-glass" aria-live="polite">
-          {!done ? <p className="csd-note">The debrief shows up here after you finish.</p> : <>
-            <p className={`csd-verdict ${gotCause && gotRec ? 'is-right' : 'is-miss'}`}>{gotCause && gotRec ? 'Right' : 'Not quite'}</p>
-            <p className="csd-note">Cause: {gotCause ? 'right' : 'not quite'}. Recommendation: {gotRec ? 'right' : 'not quite'}.</p>
-            <h3>What really happened</h3>
-            <p className="csd-text">{c.debrief.cause}</p>
-            <h3>Queries that would have shown it</h3>
-            {c.debrief.queries.map(q => <div key={q.label} className="csd-q-ex">
-              <p className="csd-note">{q.label}</p>
-              <pre className="csd-code">{q.sql}</pre>
-              <button className="ml-btn ml-btn--quiet" onClick={() => { setQuery(q.sql); void run(q.sql) }}>Run this query</button>
-            </div>)}
-            <h3>What a strong answer says</h3>
-            <p className="csd-text">{c.debrief.strong}</p>
-            {note.trim() && <><h3>Your conclusion</h3><p className="csd-text">{note}</p></>}
-          </>}
-        </div>
-      </section>
+        <div className="csd-footer"><button className="ml-btn ml-btn--quiet" onClick={() => move(0)}>Revisit SQL</button><button className="ml-btn csd-primary" onClick={onClose}>Back to cases</button></div>
+      </section>}
     </main>
   </div>
 }
